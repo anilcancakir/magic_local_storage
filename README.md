@@ -32,7 +32,7 @@
 | Import | `package:magic_local_storage/magic_local_storage.dart` |
 | Entry points | `DB` and `Schema` (facades), `DatabaseServiceProvider` (wiring), `databaseConfig` (config factory), `Migration` and `Migrator`, `Seeder`, `Factory` and `Seeding.run`, `SyncFeed` and `SyncLedger`, `QueryModelStore` |
 | Generators | `make:migration`, `make:seeder`, `make:factory`, `local_storage:install` |
-| Platforms | Android, iOS, macOS, Windows, Linux and web |
+| Platforms | Android, iOS, tvOS (purgeable cache storage), macOS, Windows, Linux and web |
 | Requires | Dart >=3.13, Flutter >=3.47, `magic` ^1.3.0; web needs `web/sqlite3.wasm`, which the installer downloads |
 | Dependencies | `magic`, `sqlite3`, `path`, `faker`; dowel runs the installer |
 | License | MIT |

@@ -105,7 +105,7 @@ The `DatabaseConnected` event and its `db_events` siblings stay in core, so a li
 
 | Mistake | Fix |
 |:--------|:----|
-| Using `:memory:` as the `database` value in tests | The native factory joins the name onto the documents directory. Open `sqlite3.openInMemory()` yourself and pass it to `DatabaseManager().setConnection`, see [Testing](../guides/testing.md). |
+| Using `:memory:` as the `database` value in tests | The native factory joins the name onto `MagicPaths.appData()`. Open `sqlite3.openInMemory()` yourself and pass it to `DatabaseManager().setConnection`, see [Testing](../guides/testing.md). |
 | Forgetting `web/sqlite3.wasm` on a web target | The first boot fails with a WebAssembly error. Run `local_storage:install` again. |
 | Expecting `driver` to switch databases | Only SQLite is supported; `driver` is not read. |
 | Calling `DatabaseManager().connection` before boot | It throws `Database not initialized`; wait for `Magic.init` or call `await DatabaseManager().init()`. |
