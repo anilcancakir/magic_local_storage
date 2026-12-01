@@ -18,7 +18,7 @@ flutter pub add magic_local_storage
 dart run magic:dowel plugin:install magic_local_storage
 ```
 
-Requires Dart >=3.13, Flutter >=3.47 and `magic` ^1.3.0. The installer adds `DatabaseServiceProvider` to `lib/config/app.dart` and `() => databaseConfig` to the `configFactories` of `lib/main.dart`, then chains `local_storage:install`, which downloads `web/sqlite3.wasm` for a project with a `web/` folder. It publishes no config. Import only `package:magic_local_storage/magic_local_storage.dart`.
+Requires Dart >=3.13, Flutter >=3.47 and `magic` ^1.3.0. The installer adds `DatabaseServiceProvider` to `lib/config/app.dart` and `() => databaseConfig` to the `configFactories` of `lib/main.dart`, then chains `local_storage:install`, which downloads `web/sqlite3.wasm` for a project with a `web/` folder. It publishes no config. A tvOS app also adds `path_provider_tvos` to its own `pubspec.yaml`, or opening the database throws `MissingPluginException`. Import only `package:magic_local_storage/magic_local_storage.dart`.
 
 ## Model rules
 
