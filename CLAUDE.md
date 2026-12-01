@@ -4,7 +4,7 @@
 
 The SQLite layer of the Magic Framework: `DatabaseServiceProvider` and `databaseConfig`, the `DB` and `Schema` facades, `DatabaseManager`, `QueryBuilder`, `Blueprint`, `Migration` and `Migrator`, `Seeder`, `Factory` and `Seeding.run`, the `QueryModelStore` that fulfils core's `LocalModelStore` for `useLocal` models, the `SyncFeed` sync skeleton, and the `make:migration`, `make:seeder`, `make:factory` and `local_storage:install` generators.
 
-**Version:** 1.0.1 · **Dart:** >=3.13.0 · **Flutter:** >=3.47.0 · **Requires:** `magic` ^1.3.0
+**Version:** 1.0.2 · **Dart:** >=3.13.0 · **Flutter:** >=3.47.0 · **Requires:** `magic` ^1.3.0
 
 ## Commands
 
