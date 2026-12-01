@@ -29,8 +29,9 @@ Magic core no longer carries the SQLite layer. A model with `useLocal => true` n
 |:------------|:------|
 | Dart | `>=3.13.0` |
 | Flutter | `>=3.47.0` |
-| Magic | `^1.0.0`, installed and bootstrapped (`lib/config/app.dart` exists) |
+| Magic | `^1.3.0`, installed and bootstrapped (`lib/config/app.dart` exists) |
 | Native | Android, iOS, macOS, Windows and Linux through `sqlite3` FFI, no setup |
+| tvOS | Add `path_provider_tvos` to your own `pubspec.yaml`: flutter-tvos loads only plugins that declare a tvOS platform, and `MagicPaths.appData()` throws a `MissingPluginException` without it |
 | Web | `web/sqlite3.wasm`, downloaded by the installer, see [Web Setup](#web-setup) |
 
 <a name="what-the-installer-does"></a>

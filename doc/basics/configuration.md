@@ -58,6 +58,7 @@ Without any `database` config the manager still opens `magic_app.db` on the `sql
 | Platform | Backend | Where the data lives |
 |:---------|:--------|:---------------------|
 | Android, iOS, macOS, Windows, Linux | `sqlite3` over FFI | A file named by `database` in the application documents directory, which survives restarts and updates. |
+| tvOS | `sqlite3` over FFI | A file named by `database` under `MagicPaths.appData()`, which is `app_data` under the cache directory. The system may purge it when storage runs low and never backs it up, so keep only data the app can rebuild or sync again. The app adds `path_provider_tvos`, see [Installation](../getting-started/installation.md#requirements). |
 | Web | `sqlite3.wasm` | An IndexedDB-backed file system named by `database`, so rows survive a page reload. |
 
 The platform factory is chosen at compile time, so the same code runs on every target. On the web the wasm loads from the fixed root path `/sqlite3.wasm`, so the server must serve the file at the origin root: `web/sqlite3.wasm` is found there when the app is served from the site root, and an app served from a sub-path must also map `/sqlite3.wasm` at the origin root; see [Installation](../getting-started/installation.md#web-setup).
@@ -104,7 +105,7 @@ The `DatabaseConnected` event and its `db_events` siblings stay in core, so a li
 
 | Mistake | Fix |
 |:--------|:----|
-| Using `:memory:` as the `database` value in tests | The native factory joins the name onto the documents directory. Open `sqlite3.openInMemory()` yourself and pass it to `DatabaseManager().setConnection`, see [Testing](../guides/testing.md). |
+| Using `:memory:` as the `database` value in tests | The native factory joins the name onto `MagicPaths.appData()`. Open `sqlite3.openInMemory()` yourself and pass it to `DatabaseManager().setConnection`, see [Testing](../guides/testing.md). |
 | Forgetting `web/sqlite3.wasm` on a web target | The first boot fails with a WebAssembly error. Run `local_storage:install` again. |
 | Expecting `driver` to switch databases | Only SQLite is supported; `driver` is not read. |
 | Calling `DatabaseManager().connection` before boot | It throws `Database not initialized`; wait for `Magic.init` or call `await DatabaseManager().init()`. |

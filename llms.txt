@@ -2,7 +2,7 @@
 
 > SQLite for Magic apps: the `DB` and `Schema` facades, `Migration` and `Migrator`, `Seeder`, `Factory` and `Seeding.run`, a push-then-pull `SyncFeed`, and the `QueryModelStore` behind every `useLocal` model. `DatabaseServiceProvider` wires it, `make:migration`, `make:seeder` and `make:factory` scaffold it.
 
-**Stack**: Flutter >=3.47.0 · Dart >=3.13.0 · Requires `magic` ^1.0.0 · Runtime deps: `magic`, `sqlite3`, `path_provider`, `path`, `faker`; dowel runs the installer. No mocking library.
+**Stack**: Flutter >=3.47.0 · Dart >=3.13.0 · Requires `magic` ^1.3.0 · Runtime deps: `magic`, `sqlite3`, `path`, `faker`; dowel runs the installer. No mocking library.
 
 **Setup**:
 
@@ -48,7 +48,7 @@ Future<void> main() async {
 
 ## Platforms
 
-- Android, iOS, macOS, Windows, Linux: `sqlite3` over FFI, a file in the application documents directory.
+- Android, iOS, macOS, Windows, Linux: `sqlite3` over FFI, a file in the application documents directory. On tvOS the file lives under `MagicPaths.appData()` (`app_data` under the cache directory), which the system may purge when storage runs low and never backs up, so keep only data the app can rebuild or sync again; a tvOS app adds `path_provider_tvos`, which magic 1.3.0 documents as required.
 - Web: `web/sqlite3.wasm` (from the resolved `sqlite3` release, `sqlite3-3.9.1` when it cannot be read), downloaded by `local_storage:install` when `web/` exists; data persists in IndexedDB.
 - Core keeps the `DatabaseConnected` and model events and the `LocalModelStore` contract; `make:model -m -f -s` and `make:resource` find this package's generators in the dowel registry and print a hint when it is absent.
 

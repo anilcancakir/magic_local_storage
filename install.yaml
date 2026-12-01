@@ -30,7 +30,8 @@ post_install:
     1. Run `flutter pub get`.
 
     2. The default connection is SQLite at `magic_app.db` in the app's
-       documents directory (sqlite3.wasm on web). Generate a migration with:
+       documents directory (purgeable cache storage on tvOS, sqlite3.wasm
+       on web). Generate a migration with:
 
          dart run magic:dowel make:migration create_posts_table --create=posts
 

@@ -5,8 +5,9 @@
 /// `Magic.init(configFactories: [...])`. Without it the manager still opens
 /// `magic_app.db` on the `sqlite` connection.
 ///
-/// The database file lives in the application documents directory on native
-/// platforms; on web it is backed by `sqlite3.wasm` and IndexedDB.
+/// The database file lives under `MagicPaths.appData()` on native platforms
+/// (the documents directory, or purgeable cache storage on tvOS); on web it is
+/// backed by `sqlite3.wasm` and IndexedDB.
 Map<String, dynamic> get databaseConfig => {
   'database': {
     'default': 'sqlite',
