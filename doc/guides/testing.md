@@ -46,7 +46,7 @@ void main() {
 }
 ```
 
-`DatabaseServiceProvider(MagicApp.instance).register()` binds `db` and `local_model_store` together if you prefer it to the manual line; do not call its `boot()`, which opens the file database. The name `:memory:` does not work as the `database` config value on native platforms, because the factory joins it onto the documents directory.
+`DatabaseServiceProvider(MagicApp.instance).register()` binds `db` and `local_model_store` together if you prefer it to the manual line; do not call its `boot()`, which opens the file database. The name `:memory:` does not work as the `database` config value on native platforms, because the factory joins it onto `MagicPaths.appData()`.
 
 `DatabaseManager` is a singleton that `Magic.flush()` does not touch: set a connection in `setUp` and call `dispose()` in `tearDown`, so no test sees another test's tables.
 
