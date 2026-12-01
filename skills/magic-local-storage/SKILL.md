@@ -1,7 +1,7 @@
 ---
 name: magic-local-storage
 description: "Store data locally in a Magic app with SQLite: DB, Schema, migrations, seeders, factories, useLocal models and SyncFeed."
-version: 1.0.1
+version: 1.0.2
 when_to_use: "Use when code imports package:magic_local_storage or touches DB, Schema, Migrator, Seeding, Factory, SyncFeed or a useLocal model."
 ---
 
