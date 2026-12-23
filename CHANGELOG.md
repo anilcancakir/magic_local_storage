@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
 ### Fixed
 
 - **`DB.transaction` calls that overlap run one after the other.** The app shares one connection, so when a second call began while the first waited on an `await`, its `BEGIN` failed with `cannot start a transaction within a transaction`, and a plain write from elsewhere landed inside the open transaction and was rolled back with it. Calls now queue in the order they were made, and `QueryBuilder` and local model writes, `SyncFeed.adoptRow`, `SyncLedger.write` and `Migrator` runs from outside the callback wait for the open transaction. An error frees the queue, and work that does not overlap runs as before. `DB.statement`, `DB.insert`, `DB.update`, `DB.delete` and `Schema` are synchronous and cannot wait, so they still land in an open transaction. A `DB.transaction` inside the callback of another one still fails, now with a `StateError` that says what to do instead of a `SqliteException`. A callback that awaits a write started outside it now waits forever, where a transaction failed before: start that work inside the callback, or await it first. (`lib/src/database/write_queue.dart`, `lib/src/facades/db.dart`) (#15)
