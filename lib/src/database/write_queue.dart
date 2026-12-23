@@ -63,7 +63,7 @@ class WriteQueue {
     if (isInside) return body();
     if (_isTaken) await _wait();
     // It can close between the end of the turn before and this line.
-    if (_isClosed) throw _closedError();
+    ensureOpen();
 
     _isTaken = true;
     final _Turn turn = _Turn(this);
@@ -85,8 +85,13 @@ class WriteQueue {
     }
   }
 
+  /// Throws a [StateError] when the connection of this queue is gone.
+  void ensureOpen() {
+    if (_isClosed) throw _closedError();
+  }
+
   static StateError _closedError() {
-    return StateError('The database connection closed before this write ran.');
+    return StateError('The database connection closed before this could run.');
   }
 
   Future<void> _wait() {

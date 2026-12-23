@@ -124,7 +124,7 @@ class ItemsSyncFeed extends SyncFeed {
 
 Each `adoptRow` call waits for a `DB.transaction` that is open elsewhere, and other writes wait for it, so its row and the bookmark that moves past it cannot be parted by the rollback of that transaction. A transaction opened by hand with `DB.beginTransaction` is not waited for: a row can land in it and be rolled back with it while the bookmark still moves on. Do not keep one open across an `await` while a sync can run; use `DB.transaction` there. `adoptRow` may open a `DB.transaction` of its own. Keep it to the database: a request in it holds up every other write, and awaiting a write that was started outside it waits forever.
 
-A run belongs to the database it started on. When the app switches to another one meanwhile, for example with one database per account, the next row or bookmark ends the run with a `failure` and nothing is written to the new database. The next run there starts from its own bookmarks.
+A run belongs to the database it started on, and ends when that database is closed or replaced by another. The run checks this before every request and every write, then stops with a `failure`: it sends no further batch, asks for no further page and writes nothing to the new database. The next run there starts from its own bookmarks.
 
 <a name="registering-the-ledger-table"></a>
 ## Registering the Ledger Table

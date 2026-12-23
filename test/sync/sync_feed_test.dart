@@ -388,6 +388,88 @@ void main() {
       expect(before.select('SELECT * FROM sync_cursors'), isEmpty);
     });
 
+    group('with another sign-in', () {
+      late String signedIn;
+      late List<(String, String, Object?)> requests;
+
+      /// Answers every request, after which the app signs in as `second`, on
+      /// a database of its own.
+      void switchAfter(String method) {
+        signedIn = 'first';
+        requests = <(String, String, Object?)>[];
+        Http.fake((MagicRequest request) {
+          requests.add((signedIn, request.method, request.data));
+          if (request.method == method && signedIn == 'first') {
+            switchDatabase();
+            signedIn = 'second';
+          }
+
+          return Http.response({
+            'data': <Object?>[],
+            'cursor': 'next',
+            'has_more': true,
+          }, 200);
+        });
+      }
+
+      test('sends no further batch', () async {
+        switchAfter('POST');
+
+        final SyncReport report = await _TestFeed(
+          resource: 'items',
+          batchSize: 1,
+          pendingRows: const <SyncPushRow>[
+            (data: {'id': 1}, mark: 100),
+            (data: {'id': 2}, mark: 200),
+          ],
+        ).run(scope: 'scope-a', account: 'first');
+
+        expect(requests, hasLength(1));
+        expect(requests.single.$1, 'first');
+        expect(report.failure, startsWith('sync failed'));
+        expect(report.pushed, 1);
+        expect(bookmarks(), (pullCursor: null, pushMark: 0));
+      });
+
+      test('asks for no page after the last batch', () async {
+        switchAfter('POST');
+
+        final SyncReport report = await _TestFeed(
+          resource: 'items',
+          pendingRows: const <SyncPushRow>[
+            (data: {'id': 1}, mark: 100),
+          ],
+        ).run(scope: 'scope-a', account: 'first');
+
+        expect(requests.map((request) => request.$2), ['POST']);
+        expect(report.failure, startsWith('sync failed'));
+      });
+
+      test('asks for no further page', () async {
+        switchAfter('GET');
+
+        final SyncReport report = await _TestFeed(resource: 'items')
+            .run(scope: 'scope-a', account: 'first');
+
+        expect(requests.map((request) => request.$1), ['first']);
+        expect(report.failure, startsWith('sync failed'));
+      });
+
+      test('sends nothing when it came while the rows were read', () async {
+        switchAfter('none');
+        final Future<SyncReport> run = _TestFeed(
+          resource: 'items',
+          pendingRows: const <SyncPushRow>[
+            (data: {'id': 1}, mark: 100),
+          ],
+        ).run(scope: 'scope-a', account: 'first');
+        switchDatabase();
+
+        expect((await run).failure, startsWith('sync failed'));
+        expect(requests, isEmpty);
+      });
+    });
+
     for (final (String half, int status) in [('pull', 200), ('push', 500)]) {
       test(
         'before the bookmark after a $half ends it with a failure',
