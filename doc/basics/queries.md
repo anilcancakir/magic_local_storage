@@ -134,7 +134,11 @@ All of the app shares one connection. When a background sync and somebody tappin
 
 - `DB.statement`, `DB.insert`, `DB.update`, `DB.delete` and `Schema` are synchronous and cannot wait. Called from elsewhere while a transaction is open, they still land in it; write through `DB.table` where work can overlap. `SyncFeed.adoptRow` has its turn already, so a raw statement is safe there.
 - Reads do not wait, and see what the open transaction has written so far.
+- Every other write of the app waits until the callback ends, so keep it short and to the database, with no request in it. After five seconds the log gets one warning; nothing is cut short.
 - Do not await work inside the callback that was started outside it and writes, such as an earlier `DB.transaction` call: it waits for this transaction, and this transaction waits for it.
+- Work started inside the callback counts as inside while the transaction is open, awaited or not: its writes are rolled back with it, and a `DB.transaction` of its own throws. Await everything the callback starts.
+- `.timeout()` on the call cancels nothing: the callback goes on and can still commit, so a retry can write twice.
+- When the connection is closed, writes that still wait fail with a `StateError`, and so does everything an open callback does from then on. Neither reaches a connection opened later.
 
 ### Manual Control
 
@@ -181,6 +185,8 @@ A table with no columns does not exist, so `insert` and `update` on it throw a `
 | `insertAll` for an atomic bulk write | It is one insert per record; wrap it in `DB.transaction`. |
 | `DB.commit()` inside `DB.transaction` | Remove it; the block commits for you. |
 | `DB.transaction` inside `DB.transaction` | It throws a `StateError`; write directly, the block is already atomic. |
+| A request inside `DB.transaction` | Every other write waits for it; fetch first, then open the transaction. |
+| Retrying after `DB.transaction(...).timeout(...)` | The first call can still commit; let it end instead. |
 | `DB.statement` for a write that can meet a transaction from elsewhere | It cannot wait and is rolled back with that transaction; write through `DB.table`. |
 | Awaiting `DB.select` | It is synchronous and returns the list directly. |
 | Expecting booleans back from a raw read | SQLite stores `0` and `1`; cast with a model or compare to `1`. |

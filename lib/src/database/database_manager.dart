@@ -64,8 +64,10 @@ class DatabaseManager {
 
   /// Get the active database connection.
   ///
-  /// Throws if the database has not been initialized.
+  /// Throws if the database has not been initialized, and inside a transaction
+  /// whose connection has been closed, also when another has taken its place.
   CommonDatabase get connection {
+    WriteQueue.refuseCutOff();
     if (_connection == null) {
       throw StateError(
         'Database not initialized. Call DatabaseManager().init() first, '

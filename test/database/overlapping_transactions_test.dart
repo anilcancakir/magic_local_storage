@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:magic/magic.dart';
 import 'package:magic_local_storage/magic_local_storage.dart';
+import 'package:magic_local_storage/src/database/write_queue.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 /// Creates a table beside `notes`.
@@ -439,6 +440,106 @@ void main() {
     await insert('new').timeout(const Duration(seconds: 5));
 
     expect(await notes(), ['new']);
+  });
+
+  test('a callback that goes on after a reconnect reaches nothing', () async {
+    final Map<String, Future<void> Function()> attempts = {
+      'query': () => insert('old'),
+      'statement': () async =>
+          DB.statement("INSERT INTO notes (text) VALUES ('old')"),
+      'transaction': () => DB.transaction(() => insert('old')),
+    };
+    final Completer<void> gate = Completer<void>();
+    final List<String> refused = <String>[];
+    late final Future<void> leftBehind;
+    final Completer<void> ended = Completer<void>();
+
+    final Future<void> old = DB.transaction(() async {
+      leftBehind = ended.future.then((_) => insert('later'));
+      await gate.future;
+      for (final MapEntry<String, Future<void> Function()> attempt
+          in attempts.entries) {
+        try {
+          await attempt.value();
+        } on StateError {
+          refused.add(attempt.key);
+        }
+      }
+    });
+    final Future<void> expectOld = expectLater(old, throwsStateError);
+
+    DatabaseManager().dispose();
+    DatabaseManager().setConnection(sqlite3.openInMemory());
+    DB.statement('CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT)');
+    gate.complete();
+    await expectOld;
+
+    expect(refused, attempts.keys);
+    expect(await notes(), isEmpty);
+
+    // Work that outlives the callback belongs to the app again.
+    ended.complete();
+    await leftBehind;
+    expect(await notes(), ['later']);
+  });
+
+  test('a turn that was handed on is lost when the queue closes', () async {
+    // Closes the queue at every step between the end of one turn and the
+    // start of the next.
+    for (int steps = 0; steps < 12; steps++) {
+      final WriteQueue queue = WriteQueue();
+      final Completer<void> gate = Completer<void>();
+      bool isClosed = false;
+      bool ranLate = false;
+      final Future<void> first = queue.hold(() => gate.future);
+      final Future<void> next = queue
+          .hold(() async => ranLate = isClosed)
+          .then<void>((_) {}, onError: (Object _) {});
+
+      gate.complete();
+      for (int step = 0; step < steps; step++) {
+        await null;
+      }
+      queue.close();
+      isClosed = true;
+      await Future.wait([first, next]);
+
+      expect(ranLate, isFalse, reason: 'closed after $steps steps');
+    }
+  });
+
+  group('a turn that does not end', () {
+    testWidgets('is warned about once, and breaks nothing', (tester) async {
+      final FakeLogManager log = Log.fake();
+      addTearDown(Log.unfake);
+      final (Completer<void> gate, Future<void> first) = open();
+      await tester.pump();
+      final Future<void> waiting = insert('a');
+      final Future<void> alsoWaiting = insert('b');
+
+      await tester.pump(const Duration(seconds: 4));
+      log.assertNothingLogged();
+      await tester.pump(const Duration(seconds: 60));
+      expect(log.entries, hasLength(1));
+      expect(log.entries.single.level, 'warning');
+
+      gate.complete();
+      await Future.wait([first, waiting, alsoWaiting]);
+      expect(await notes(), ['open', 'a', 'b']);
+      expect(log.entries, hasLength(1));
+    });
+
+    testWidgets('is not warned about while nobody waits', (tester) async {
+      final FakeLogManager log = Log.fake();
+      addTearDown(Log.unfake);
+      final (Completer<void> gate, Future<void> first) = open();
+
+      await tester.pump(const Duration(seconds: 60));
+      gate.complete();
+      await first;
+
+      log.assertNothingLogged();
+    });
   });
 
   test('nothing left over from a closed connection reaches the next', () async {

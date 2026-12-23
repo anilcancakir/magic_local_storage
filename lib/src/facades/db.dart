@@ -1,8 +1,8 @@
 import 'package:magic/magic.dart';
-import 'package:sqlite3/common.dart';
 
 import '../database/database_manager.dart';
 import '../database/query/query_builder.dart';
+import '../database/write_queue.dart';
 
 /// Laravel-style DB Facade.
 ///
@@ -227,25 +227,11 @@ class DB {
   }
 
   static Future<T> _transaction<T>(Future<T> Function() callback) async {
-    final CommonDatabase connection = _db.connection;
-
-    // Another connection can take its place during the callback. This one's
-    // transaction ended with it, and a transaction there is not ours to close.
-    bool isReplaced() =>
-        !_db.isInitialized || !identical(_db.connection, connection);
-
     beginTransaction();
     try {
       final result = await callback();
 
-      if (isReplaced()) {
-        throw StateError(
-          'The database connection closed during the transaction, so nothing '
-          'of it was saved.',
-        );
-      }
-
-      if (connection.autocommit) {
+      if (_db.connection.autocommit) {
         throw StateError(
           'The transaction callback committed or rolled back the transaction '
           'itself. Anything it wrote afterwards ran outside a transaction and '
@@ -258,7 +244,8 @@ class DB {
 
       return result;
     } catch (e) {
-      if (!isReplaced() && !connection.autocommit) rollback();
+      // A closed connection took its transaction with it.
+      if (!WriteQueue.isCutOff && !_db.connection.autocommit) rollback();
       rethrow;
     }
   }
