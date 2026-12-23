@@ -253,6 +253,49 @@ void main() {
     });
   });
 
+  group('a migrator command waits for the open transaction', () {
+    final Map<String, (Future<void> Function(List<Migration>), bool)> commands =
+        {
+          'rollback': (Migrator().rollback, false),
+          'reset': (Migrator().reset, false),
+          'refresh': (Migrator().refresh, true),
+        };
+
+    commands.forEach((
+      String name,
+      (Future<void> Function(List<Migration>), bool) command,
+    ) {
+      final (Future<void> Function(List<Migration>) run, bool keepsTable) =
+          command;
+
+      test('$name()', () async {
+        final List<Migration> migrations = [_CreateTags()];
+        await Migrator().run(migrations);
+        await DB.table('tags').insert({'id': 1});
+
+        final Completer<void> gate = Completer<void>();
+        final Future<void> failing = DB.transaction(() async {
+          await gate.future;
+          throw const FormatException('no');
+        });
+        final Future<void> done = run(migrations);
+        await settle();
+        expect(await DB.table('tags').count(), 1);
+
+        gate.complete();
+        await expectLater(failing, throwsFormatException);
+        await done.timeout(const Duration(seconds: 5));
+
+        expect(await Schema.hasTable('tags'), keepsTable);
+        if (keepsTable) expect(await DB.table('tags').count(), 0);
+        expect(
+          await Migrator().getExecuted(),
+          keepsTable ? ['create_tags'] : isEmpty,
+        );
+      });
+    });
+  });
+
   group('without an overlap nothing changes', () {
     test('a transaction and a delete still begin in the call', () async {
       await insert('old');
