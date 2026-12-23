@@ -388,6 +388,85 @@ void main() {
       expect(before.select('SELECT * FROM sync_cursors'), isEmpty);
     });
 
+    group('ends the requests of the run', () {
+      late List<String> requests;
+
+      /// Answers every request, and opens another database during the first
+      /// one that is a [method].
+      void switchDuring(String method) {
+        requests = <String>[];
+        Http.fake((MagicRequest request) {
+          requests.add(request.method);
+          if (request.method == method &&
+              identical(DatabaseManager().connection, before)) {
+            switchDatabase();
+          }
+
+          return Http.response({
+            'data': <Object?>[],
+            'cursor': 'next',
+            'has_more': true,
+          }, 200);
+        });
+      }
+
+      test('with no further batch', () async {
+        switchDuring('POST');
+
+        final SyncReport report = await _TestFeed(
+          resource: 'items',
+          batchSize: 1,
+          pendingRows: const <SyncPushRow>[
+            (data: {'id': 1}, mark: 100),
+            (data: {'id': 2}, mark: 200),
+          ],
+        ).run(scope: 'scope-a', account: 'acc-1');
+
+        expect(requests, ['POST']);
+        expect(report.failure, startsWith('sync failed'));
+        expect(report.pushed, 1);
+        expect(bookmarks(), (pullCursor: null, pushMark: 0));
+      });
+
+      test('with no page after the last batch', () async {
+        switchDuring('POST');
+
+        final SyncReport report = await _TestFeed(
+          resource: 'items',
+          pendingRows: const <SyncPushRow>[
+            (data: {'id': 1}, mark: 100),
+          ],
+        ).run(scope: 'scope-a', account: 'acc-1');
+
+        expect(requests, ['POST']);
+        expect(report.failure, startsWith('sync failed'));
+      });
+
+      test('with no further page', () async {
+        switchDuring('GET');
+
+        final SyncReport report = await _TestFeed(resource: 'items')
+            .run(scope: 'scope-a', account: 'acc-1');
+
+        expect(requests, ['GET']);
+        expect(report.failure, startsWith('sync failed'));
+      });
+
+      test('before the first, when it came while the rows were read', () async {
+        switchDuring('none');
+        final Future<SyncReport> run = _TestFeed(
+          resource: 'items',
+          pendingRows: const <SyncPushRow>[
+            (data: {'id': 1}, mark: 100),
+          ],
+        ).run(scope: 'scope-a', account: 'acc-1');
+        switchDatabase();
+
+        expect((await run).failure, startsWith('sync failed'));
+        expect(requests, isEmpty);
+      });
+    });
+
     for (final (String half, int status) in [('pull', 200), ('push', 500)]) {
       test(
         'before the bookmark after a $half ends it with a failure',

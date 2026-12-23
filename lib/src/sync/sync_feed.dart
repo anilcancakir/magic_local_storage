@@ -139,8 +139,8 @@ abstract class SyncFeed {
   /// local store that already works without it.
   ///
   /// A run belongs to the database it started on. When the connection is closed
-  /// or replaced meanwhile, the next row or bookmark it would write ends it
-  /// with a failure, and nothing lands in the other database.
+  /// or replaced meanwhile, the run ends with a failure before its next request
+  /// or write, and nothing lands in the other database.
   Future<SyncReport> run({
     required String scope,
     required String account,
@@ -254,6 +254,7 @@ abstract class SyncFeed {
           : start + batchSize;
       final List<SyncPushRow> slice = changed.sublist(start, end);
 
+      writes.ensureOpen();
       final MagicResponse response = await Http.post(
         '$path/sync',
         data: <String, Object?>{
@@ -333,6 +334,7 @@ abstract class SyncFeed {
     int adopted = 0;
 
     for (int page = 0; page < maxPages; page++) {
+      writes.ensureOpen();
       final MagicResponse response = await Http.get(
         path,
         query: <String, Object?>{'scope': scope, 'cursor': ?at},
