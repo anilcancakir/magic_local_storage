@@ -83,6 +83,9 @@ class DatabaseManager {
   /// platform-specific file systems or paths.
   @visibleForTesting
   void setConnection(CommonDatabase connection) {
+    // Nothing changed hands, so nobody who waits for it is turned away.
+    if (identical(connection, _connection)) return;
+
     _connection = connection;
     _renewWrites();
   }

@@ -112,6 +112,10 @@ class WriteQueue {
   }
 
   void _warn() {
+    // Nobody awaits a timer, so an error in it would reach nobody who can
+    // handle it, and an app need not bind a log.
+    if (!Magic.bound('log')) return;
+
     Log.warning(
       'Database writes have waited ${_patience.inSeconds} seconds for one '
       'transaction, migration run or adopted row to end, and every other write '

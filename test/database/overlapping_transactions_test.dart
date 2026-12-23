@@ -529,6 +529,20 @@ void main() {
       expect(log.entries, hasLength(1));
     });
 
+    testWidgets('is let through quietly without a log service', (tester) async {
+      expect(Magic.bound('log'), isFalse);
+      final (Completer<void> gate, Future<void> first) = open();
+      await tester.pump();
+      final Future<void> waiting = insert('a');
+
+      await tester.pump(const Duration(seconds: 6));
+      expect(tester.takeException(), isNull);
+
+      gate.complete();
+      await Future.wait([first, waiting]);
+      expect(await notes(), ['open', 'a']);
+    });
+
     testWidgets('is not warned about while nobody waits', (tester) async {
       final FakeLogManager log = Log.fake();
       addTearDown(Log.unfake);
@@ -540,6 +554,18 @@ void main() {
 
       log.assertNothingLogged();
     });
+  });
+
+  test('setting the connection that is already set changes nothing', () async {
+    final (Completer<void> gate, Future<void> first) = open();
+    await settle();
+    final Future<void> waiting = insert('waiting');
+
+    DatabaseManager().setConnection(DatabaseManager().connection);
+    gate.complete();
+    await Future.wait([first, waiting]);
+
+    expect(await notes(), ['open', 'waiting']);
   });
 
   test('nothing left over from a closed connection reaches the next', () async {
