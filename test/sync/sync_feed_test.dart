@@ -388,20 +388,18 @@ void main() {
       expect(before.select('SELECT * FROM sync_cursors'), isEmpty);
     });
 
-    group('with another sign-in', () {
-      late String signedIn;
-      late List<(String, String, Object?)> requests;
+    group('ends the requests of the run', () {
+      late List<String> requests;
 
-      /// Answers every request, after which the app signs in as `second`, on
-      /// a database of its own.
-      void switchAfter(String method) {
-        signedIn = 'first';
-        requests = <(String, String, Object?)>[];
+      /// Answers every request, and opens another database during the first
+      /// one that is a [method].
+      void switchDuring(String method) {
+        requests = <String>[];
         Http.fake((MagicRequest request) {
-          requests.add((signedIn, request.method, request.data));
-          if (request.method == method && signedIn == 'first') {
+          requests.add(request.method);
+          if (request.method == method &&
+              identical(DatabaseManager().connection, before)) {
             switchDatabase();
-            signedIn = 'second';
           }
 
           return Http.response({
@@ -412,8 +410,8 @@ void main() {
         });
       }
 
-      test('sends no further batch', () async {
-        switchAfter('POST');
+      test('with no further batch', () async {
+        switchDuring('POST');
 
         final SyncReport report = await _TestFeed(
           resource: 'items',
@@ -422,47 +420,46 @@ void main() {
             (data: {'id': 1}, mark: 100),
             (data: {'id': 2}, mark: 200),
           ],
-        ).run(scope: 'scope-a', account: 'first');
+        ).run(scope: 'scope-a', account: 'acc-1');
 
-        expect(requests, hasLength(1));
-        expect(requests.single.$1, 'first');
+        expect(requests, ['POST']);
         expect(report.failure, startsWith('sync failed'));
         expect(report.pushed, 1);
         expect(bookmarks(), (pullCursor: null, pushMark: 0));
       });
 
-      test('asks for no page after the last batch', () async {
-        switchAfter('POST');
+      test('with no page after the last batch', () async {
+        switchDuring('POST');
 
         final SyncReport report = await _TestFeed(
           resource: 'items',
           pendingRows: const <SyncPushRow>[
             (data: {'id': 1}, mark: 100),
           ],
-        ).run(scope: 'scope-a', account: 'first');
+        ).run(scope: 'scope-a', account: 'acc-1');
 
-        expect(requests.map((request) => request.$2), ['POST']);
+        expect(requests, ['POST']);
         expect(report.failure, startsWith('sync failed'));
       });
 
-      test('asks for no further page', () async {
-        switchAfter('GET');
+      test('with no further page', () async {
+        switchDuring('GET');
 
         final SyncReport report = await _TestFeed(resource: 'items')
-            .run(scope: 'scope-a', account: 'first');
+            .run(scope: 'scope-a', account: 'acc-1');
 
-        expect(requests.map((request) => request.$1), ['first']);
+        expect(requests, ['GET']);
         expect(report.failure, startsWith('sync failed'));
       });
 
-      test('sends nothing when it came while the rows were read', () async {
-        switchAfter('none');
+      test('before the first, when it came while the rows were read', () async {
+        switchDuring('none');
         final Future<SyncReport> run = _TestFeed(
           resource: 'items',
           pendingRows: const <SyncPushRow>[
             (data: {'id': 1}, mark: 100),
           ],
-        ).run(scope: 'scope-a', account: 'first');
+        ).run(scope: 'scope-a', account: 'acc-1');
         switchDatabase();
 
         expect((await run).failure, startsWith('sync failed'));
