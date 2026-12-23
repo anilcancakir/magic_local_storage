@@ -181,6 +181,17 @@ class DB {
   ///   await DB.table('profiles').insert({...});
   /// });
   /// ```
+  ///
+  /// Calls that overlap run one after the other, in the order they were made,
+  /// and a write of a [QueryBuilder] or a local model from outside the callback
+  /// waits for the open one. The synchronous methods here ([statement],
+  /// [insert], [update], [delete]) and `Schema` cannot wait: called from
+  /// outside while a transaction is open, they still land in it.
+  ///
+  /// `BEGIN` does not nest, so a call from inside the callback throws a
+  /// [StateError]. The callback must not await work that writes from outside
+  /// it, such as another transaction started before: that waits for this one.
+  ///
   /// **A callback must not close the transaction itself**, and the two branches
   /// answer that differently on purpose.
   ///
@@ -201,6 +212,19 @@ class DB {
   /// `autocommit` on the connection is true exactly when no transaction is
   /// open, which is the only thing that can tell either case apart.
   static Future<T> transaction<T>(Future<T> Function() callback) async {
+    if (_db.writes.isInside) {
+      throw StateError(
+        'DB.transaction was called inside the callback of another one, or of a '
+        'migration run, and a transaction does not nest. Write directly there: '
+        'it is already part of the open transaction. Work that has to undo '
+        'itself alone uses a SAVEPOINT through DB.statement.',
+      );
+    }
+
+    return _db.writes.hold(() => _transaction(callback));
+  }
+
+  static Future<T> _transaction<T>(Future<T> Function() callback) async {
     beginTransaction();
     try {
       final result = await callback();

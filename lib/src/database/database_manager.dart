@@ -1,9 +1,10 @@
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show internal, visibleForTesting;
 import 'package:magic/magic.dart';
 import 'package:sqlite3/common.dart';
 
 import 'connectors/connection_factory.dart';
 import 'query/identifier.dart';
+import 'write_queue.dart';
 
 /// The Database Manager.
 ///
@@ -51,6 +52,13 @@ class DatabaseManager {
   /// Schema cache: table name -> list of column names.
   final Map<String, List<String>> _schemaCache = {};
 
+  /// Keeps the writers of [connection] apart. A new connection starts with a
+  /// new one, so nobody waits for a transaction of the one before.
+  @internal
+  WriteQueue get writes => _writes;
+
+  WriteQueue _writes = WriteQueue();
+
   /// Whether the database has been initialized.
   bool get isInitialized => _connection != null;
 
@@ -74,6 +82,7 @@ class DatabaseManager {
   @visibleForTesting
   void setConnection(CommonDatabase connection) {
     _connection = connection;
+    _writes = WriteQueue();
   }
 
   /// Initialize the database connection.
@@ -165,6 +174,7 @@ class DatabaseManager {
   void dispose() {
     _connection?.close();
     _connection = null;
+    _writes = WriteQueue();
     _schemaCache.clear();
   }
 }

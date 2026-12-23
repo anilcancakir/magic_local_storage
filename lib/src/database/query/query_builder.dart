@@ -358,11 +358,14 @@ class QueryBuilder {
     final values = filteredData.values.toList();
 
     final sql = 'INSERT INTO $_wrappedTable ($columns) VALUES ($placeholders)';
-    _db.connection.execute(sql, _prepareValues(values));
 
-    // Return last insert ID
-    final result = _db.connection.select('SELECT last_insert_rowid() as id');
-    return result.first['id'] as int;
+    return _db.writes.write(() {
+      _db.connection.execute(sql, _prepareValues(values));
+
+      // Return last insert ID
+      final result = _db.connection.select('SELECT last_insert_rowid() as id');
+      return result.first['id'] as int;
+    });
   }
 
   /// Insert multiple records.
@@ -403,11 +406,14 @@ class QueryBuilder {
     final whereParams = _buildWhereParams();
 
     final sql = 'UPDATE $_wrappedTable SET $setClauses$whereSql';
-    _db.connection.execute(sql, [..._prepareValues(values), ...whereParams]);
 
-    // Return affected rows
-    final result = _db.connection.select('SELECT changes() as count');
-    return result.first['count'] as int;
+    return _db.writes.write(() {
+      _db.connection.execute(sql, [..._prepareValues(values), ...whereParams]);
+
+      // Return affected rows
+      final result = _db.connection.select('SELECT changes() as count');
+      return result.first['count'] as int;
+    });
   }
 
   /// Delete records matching the query.
@@ -420,11 +426,14 @@ class QueryBuilder {
     final whereParams = _buildWhereParams();
 
     final sql = 'DELETE FROM $_wrappedTable$whereSql';
-    _db.connection.execute(sql, whereParams);
 
-    // Return affected rows
-    final result = _db.connection.select('SELECT changes() as count');
-    return result.first['count'] as int;
+    return _db.writes.write(() {
+      _db.connection.execute(sql, whereParams);
+
+      // Return affected rows
+      final result = _db.connection.select('SELECT changes() as count');
+      return result.first['count'] as int;
+    });
   }
 
   /// Truncate the table (delete all rows).
@@ -433,7 +442,9 @@ class QueryBuilder {
   /// await DB.table('logs').truncate();
   /// ```
   Future<void> truncate() async {
-    _db.connection.execute('DELETE FROM $_wrappedTable');
+    await _db.writes.write(
+      () => _db.connection.execute('DELETE FROM $_wrappedTable'),
+    );
   }
 
   // ---------------------------------------------------------------------------

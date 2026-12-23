@@ -27,6 +27,7 @@ lib/
 └── src/
     ├── facades/                 # DB (queries, transactions), Schema (table changes)
     ├── database/                # DatabaseManager singleton, DatabaseServiceProvider, QueryModelStore,
+    │                            # WriteQueue (one writer at a time, internal),
     │                            # connectors/ (_io sqlite3 FFI, _web wasm + IndexedDB), query/, schema/,
     │                            # migrations/ (Migrator: one SAVEPOINT per run), seeding/
     ├── sync/                    # SyncFeed, SyncLedger, CreateSyncCursorsTable

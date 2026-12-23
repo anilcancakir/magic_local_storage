@@ -68,13 +68,27 @@ class SyncLedger {
   /// transaction fails after this savepoint released loses the bookmark
   /// write too, and the next run resends the tail the server's own `>=`
   /// already absorbs: one extra round trip, never a duplicate write.
+  ///
+  /// A `DB.transaction` open elsewhere is waited for.
   Future<void> write({
     required String scope,
     required String feed,
     required String account,
     required String? pullCursor,
     required int pushMark,
-  }) async {
+  }) {
+    return DatabaseManager().writes.write(
+      () => _replace(scope, feed, account, pullCursor, pushMark),
+    );
+  }
+
+  void _replace(
+    String scope,
+    String feed,
+    String account,
+    String? pullCursor,
+    int pushMark,
+  ) {
     DB.statement('SAVEPOINT $_savepoint');
 
     try {
