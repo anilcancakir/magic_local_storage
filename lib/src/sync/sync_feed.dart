@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:magic/magic.dart';
 
+import '../database/database_manager.dart';
+import '../database/write_queue.dart';
 import 'sync_ledger.dart';
 
 /// One local row a push owes the server: the wire payload and the local
@@ -119,6 +121,10 @@ abstract class SyncFeed {
   ///
   /// A row this client cannot read answers false rather than throwing: one
   /// such row must not stop the rest of a page from landing.
+  ///
+  /// Runs while no other transaction is open and other writes wait, so a
+  /// `DB.statement` here is not rolled back with somebody else's work. Do not
+  /// await a write that was started outside it.
   @protected
   Future<bool> adoptRow({
     required String account,
@@ -131,6 +137,10 @@ abstract class SyncFeed {
   /// arrives as a [SyncReport] carrying [SyncReport.failure] instead,
   /// logged with [Log.error]: every feed here is a convenience on top of a
   /// local store that already works without it.
+  ///
+  /// A run belongs to the database it started on. When the connection is closed
+  /// or replaced meanwhile, the next row or bookmark it would write ends it
+  /// with a failure, and nothing lands in the other database.
   Future<SyncReport> run({
     required String scope,
     required String account,
@@ -140,6 +150,9 @@ abstract class SyncFeed {
     // still reports what actually got through instead of claiming nothing
     // did.
     int pushedSoFar = 0;
+
+    // Closed together with the connection, and then refuses every write.
+    final WriteQueue writes = DatabaseManager().writes;
 
     try {
       // The raw `Http` methods hand the path to the driver untouched, and a
@@ -154,6 +167,7 @@ abstract class SyncFeed {
         path: path,
         scope: scope,
         account: account,
+        writes: writes,
         mark: bookmarks.pushMark,
         onBatchAccepted: (int sent) => pushedSoFar += sent,
       );
@@ -162,12 +176,14 @@ abstract class SyncFeed {
         // The mark still advances over whatever landed before the failure,
         // so a retry resends the tail rather than the whole store. The pull
         // cursor is left exactly as it was: nothing was pulled this run.
-        await ledger.write(
-          scope: scope,
-          feed: feed,
-          account: account,
-          pullCursor: bookmarks.pullCursor,
-          pushMark: push.mark,
+        await writes.hold(
+          () => ledger.write(
+            scope: scope,
+            feed: feed,
+            account: account,
+            pullCursor: bookmarks.pullCursor,
+            pushMark: push.mark,
+          ),
         );
 
         return SyncReport(pushed: push.sent, adopted: 0, failure: push.failure);
@@ -177,15 +193,18 @@ abstract class SyncFeed {
         path: path,
         scope: scope,
         account: account,
+        writes: writes,
         cursor: bookmarks.pullCursor,
       );
 
-      await ledger.write(
-        scope: scope,
-        feed: feed,
-        account: account,
-        pullCursor: pull.cursor,
-        pushMark: push.mark,
+      await writes.hold(
+        () => ledger.write(
+          scope: scope,
+          feed: feed,
+          account: account,
+          pullCursor: pull.cursor,
+          pushMark: push.mark,
+        ),
       );
 
       return SyncReport(
@@ -216,6 +235,7 @@ abstract class SyncFeed {
     required String path,
     required String scope,
     required String account,
+    required WriteQueue writes,
     required int mark,
     required void Function(int sent) onBatchAccepted,
   }) async {
@@ -262,7 +282,7 @@ abstract class SyncFeed {
       sent += slice.length;
       onBatchAccepted(slice.length);
 
-      await _adopt(account: account, body: response.data);
+      await _adopt(account: account, writes: writes, body: response.data);
     }
 
     return _PushResult(sent: sent, mark: reached, failure: null);
@@ -306,6 +326,7 @@ abstract class SyncFeed {
     required String path,
     required String scope,
     required String account,
+    required WriteQueue writes,
     required String? cursor,
   }) async {
     String? at = cursor;
@@ -337,7 +358,7 @@ abstract class SyncFeed {
         );
       }
 
-      adopted += await _adopt(account: account, body: body);
+      adopted += await _adopt(account: account, writes: writes, body: body);
 
       final Object? next = body['cursor'];
       at = next is String ? next : at;
@@ -356,7 +377,11 @@ abstract class SyncFeed {
 
   /// Writes every row in a `{"data": [...]}` body, answering how many were
   /// newer than what this device already held.
-  Future<int> _adopt({required String account, required Object? body}) async {
+  Future<int> _adopt({
+    required String account,
+    required WriteQueue writes,
+    required Object? body,
+  }) async {
     if (body is! Map<String, dynamic>) return 0;
 
     final Object? rows = body['data'];
@@ -368,7 +393,12 @@ abstract class SyncFeed {
     for (final Object? row in rows) {
       if (row is! Map<String, dynamic>) continue;
 
-      if (await adoptRow(account: account, row: row)) adopted++;
+      // The bookmark moves past this row, so it must not land in a transaction
+      // from elsewhere and be rolled back with it.
+      final bool isNewer = await writes.hold(
+        () => adoptRow(account: account, row: row),
+      );
+      if (isNewer) adopted++;
     }
 
     return adopted;

@@ -345,7 +345,11 @@ class QueryBuilder {
   ///   'email': 'john@example.com',
   /// });
   /// ```
-  Future<int> insert(Map<String, dynamic> data) async {
+  Future<int> insert(Map<String, dynamic> data) {
+    return _db.writes.hold(() => _insert(data));
+  }
+
+  Future<int> _insert(Map<String, dynamic> data) async {
     // Filter data to only include existing columns
     final filteredData = await _filterDataBySchema(data);
 
@@ -386,7 +390,11 @@ class QueryBuilder {
   ///   .where('id', 1)
   ///   .update({'name': 'Updated Name'});
   /// ```
-  Future<int> update(Map<String, dynamic> data) async {
+  Future<int> update(Map<String, dynamic> data) {
+    return _db.writes.hold(() => _update(data));
+  }
+
+  Future<int> _update(Map<String, dynamic> data) async {
     // Filter data to only include existing columns
     final filteredData = await _filterDataBySchema(data);
 
@@ -415,7 +423,11 @@ class QueryBuilder {
   /// ```dart
   /// await DB.table('users').where('id', 1).delete();
   /// ```
-  Future<int> delete() async {
+  Future<int> delete() {
+    return _db.writes.hold(_delete);
+  }
+
+  Future<int> _delete() async {
     final whereSql = _buildWhereSql();
     final whereParams = _buildWhereParams();
 
@@ -432,8 +444,10 @@ class QueryBuilder {
   /// ```dart
   /// await DB.table('logs').truncate();
   /// ```
-  Future<void> truncate() async {
-    _db.connection.execute('DELETE FROM $_wrappedTable');
+  Future<void> truncate() {
+    return _db.writes.hold(() async {
+      _db.connection.execute('DELETE FROM $_wrappedTable');
+    });
   }
 
   // ---------------------------------------------------------------------------

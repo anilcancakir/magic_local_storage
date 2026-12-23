@@ -40,7 +40,7 @@ Future<void> main() async {
 | `DB.insert(sql, [params])` | `int` | Raw insert; the last inserted row id. |
 | `DB.update(sql, [params])`, `DB.delete(sql, [params])` | `int` | Raw write; the number of changed rows. |
 | `DB.statement(sql, [params])` | `void` | Raw statement with no result: DDL, `PRAGMA`, savepoints. |
-| `DB.transaction(callback)` | `Future<T>` | Runs the callback in one transaction. |
+| `DB.transaction(callback)` | `Future<T>` | Runs the callback in one transaction, after any that is open. |
 | `DB.beginTransaction()`, `DB.commit()`, `DB.rollback()` | `void` | Manual control. |
 
 <a name="raw-queries"></a>
@@ -128,7 +128,21 @@ Future<void> main() async {
 
 Do not call `DB.commit()` or `DB.rollback()` inside the callback: the block owns the transaction, and anything written afterwards would run outside it. When the callback fails after closing it, the rollback is skipped so your error is not replaced by `cannot rollback - no transaction is active`; on success the call throws a `StateError` naming the mistake, because returning normally would claim the block was atomic.
 
-To interleave other work between statements, use the manual API throughout instead of mixing the two:
+### Overlapping Work
+
+All of the app shares one connection. When a background sync and somebody tapping save meet, `DB.transaction` calls run one after the other, in the order they were made. A `QueryBuilder` or model write, `SyncLedger.write` or a `Migrator` run from outside the callback waits for the open transaction, so it is not rolled back with it. An error frees the queue for the next one.
+
+- `DB.statement`, `DB.insert`, `DB.update`, `DB.delete` and `Schema` are synchronous and cannot wait. Called from elsewhere while a transaction is open, they still land in it; write through `DB.table` where work can overlap. `SyncFeed.adoptRow` has its turn already, so a raw statement is safe there.
+- Reads do not wait, and see what the open transaction has written so far.
+- Every other write of the app waits until the callback ends, so keep it short and to the database, with no request in it. After five seconds the log gets one warning; nothing is cut short.
+- Do not await work inside the callback that was started outside it and writes, such as an earlier `DB.transaction` call: it waits for this transaction, and this transaction waits for it.
+- Work started inside the callback counts as inside while the transaction is open, awaited or not: its writes are rolled back with it, and a `DB.transaction` of its own throws. Await everything the callback starts.
+- `.timeout()` on the call cancels nothing: the callback goes on and can still commit, so a retry can write twice.
+- When the connection is closed, writes that still wait fail with a `StateError`, and so does everything an open callback does from then on. Neither reaches a connection opened later.
+
+### Manual Control
+
+To interleave other work between statements, use the manual API throughout instead of mixing the two. It takes no part in the queue: every write made meanwhile lands in the transaction, and a `DB.transaction` call throws.
 
 ```dart
 import 'package:magic_local_storage/magic_local_storage.dart';
@@ -147,7 +161,9 @@ Future<void> main() async {
 }
 ```
 
-`BEGIN` does not nest. A block that has to run inside someone else's transaction uses a `SAVEPOINT` through `DB.statement`, which is what `Migrator` and `SyncLedger` do.
+### Nesting
+
+`BEGIN` does not nest, so `DB.transaction` inside the callback of another one throws a `StateError`. Write directly there, since it is already part of the open transaction. A block that has to run inside someone else's transaction uses a `SAVEPOINT` through `DB.statement`, which is what `Migrator` and `SyncLedger` do.
 
 <a name="schema-awareness"></a>
 ## Schema Awareness
@@ -168,6 +184,10 @@ A table with no columns does not exist, so `insert` and `update` on it throw a `
 | Looking for an `OR` condition | Constraints are always `AND`ed; write the `OR` in a raw `DB.select`. |
 | `insertAll` for an atomic bulk write | It is one insert per record; wrap it in `DB.transaction`. |
 | `DB.commit()` inside `DB.transaction` | Remove it; the block commits for you. |
+| `DB.transaction` inside `DB.transaction` | It throws a `StateError`; write directly, the block is already atomic. |
+| A request inside `DB.transaction` | Every other write waits for it; fetch first, then open the transaction. |
+| Retrying after `DB.transaction(...).timeout(...)` | The first call can still commit; let it end instead. |
+| `DB.statement` for a write that can meet a transaction from elsewhere | It cannot wait and is rolled back with that transaction; write through `DB.table`. |
 | Awaiting `DB.select` | It is synchronous and returns the list directly. |
 | Expecting booleans back from a raw read | SQLite stores `0` and `1`; cast with a model or compare to `1`. |
 

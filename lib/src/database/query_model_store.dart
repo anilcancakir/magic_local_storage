@@ -25,8 +25,10 @@ class QueryModelStore implements LocalModelStore {
   }
 
   @override
-  Future<dynamic> insert(String table, Map<String, dynamic> data) async {
-    return QueryBuilder(table).insert(await _onlyTableColumns(table, data));
+  Future<dynamic> insert(String table, Map<String, dynamic> data) {
+    return DatabaseManager().writes.hold(() async {
+      return QueryBuilder(table).insert(await _onlyTableColumns(table, data));
+    });
   }
 
   @override
@@ -35,10 +37,12 @@ class QueryModelStore implements LocalModelStore {
     String primaryKey,
     dynamic id,
     Map<String, dynamic> data,
-  ) async {
-    await QueryBuilder(table)
-        .where(primaryKey, id)
-        .update(await _onlyTableColumns(table, data));
+  ) {
+    return DatabaseManager().writes.hold(() async {
+      await QueryBuilder(table)
+          .where(primaryKey, id)
+          .update(await _onlyTableColumns(table, data));
+    });
   }
 
   @override
@@ -52,14 +56,18 @@ class QueryModelStore implements LocalModelStore {
     String primaryKey,
     dynamic id,
     Map<String, dynamic> data,
-  ) async {
-    if (await find(table, primaryKey, id) != null) {
-      await update(table, primaryKey, id, data);
+  ) {
+    // One turn for both, or the row found here could be gone, or back, by the
+    // time the write runs.
+    return DatabaseManager().writes.hold(() async {
+      if (await find(table, primaryKey, id) != null) {
+        await update(table, primaryKey, id, data);
 
-      return;
-    }
+        return;
+      }
 
-    await insert(table, data);
+      await insert(table, data);
+    });
   }
 
   Future<Map<String, dynamic>> _onlyTableColumns(

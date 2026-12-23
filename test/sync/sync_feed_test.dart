@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:magic/magic.dart';
 import 'package:magic_local_storage/magic_local_storage.dart';
+import 'package:sqlite3/common.dart' show CommonDatabase;
 import 'package:sqlite3/sqlite3.dart';
 
 /// A minimal [SyncFeed] whose pending rows, adoption outcome, batch size and
@@ -334,6 +337,82 @@ void main() {
       expect(report.failure, isNotNull);
     },
   );
+
+  group('a switch to another database during a run', () {
+    late CommonDatabase before;
+
+    setUp(() {
+      before = DatabaseManager().connection;
+      addTearDown(before.close);
+      Http.fake((MagicRequest request) {
+        return Http.response({
+          'data': [
+            {'id': 1},
+            {'id': 2},
+          ],
+          'cursor': 'past-both',
+          'has_more': false,
+        }, 200);
+      });
+    });
+
+    void switchDatabase() {
+      DatabaseManager().setConnection(sqlite3.openInMemory());
+      CreateSyncCursorsTable().up();
+    }
+
+    SyncBookmarks bookmarks() =>
+        const SyncLedger().read(scope: 'scope-a', feed: 'test-feed');
+
+    test('between two rows ends it with a failure', () async {
+      final List<CommonDatabase> adoptedIn = <CommonDatabase>[];
+      final _TestFeed feed = _TestFeed(
+        resource: 'items',
+        onAdoptRow: ({required account, required row}) async {
+          adoptedIn.add(DatabaseManager().connection);
+          // The app switches on its own, not as part of adopting the row.
+          Zone.root.scheduleMicrotask(switchDatabase);
+
+          return true;
+        },
+      );
+
+      final SyncReport report = await feed.run(
+        scope: 'scope-a',
+        account: 'acc-1',
+      );
+
+      expect(report.failure, isNotNull);
+      expect(adoptedIn, [same(before)]);
+      expect(bookmarks(), (pullCursor: null, pushMark: 0));
+      expect(before.select('SELECT * FROM sync_cursors'), isEmpty);
+    });
+
+    for (final (String half, int status) in [('pull', 200), ('push', 500)]) {
+      test(
+        'before the bookmark after a $half ends it with a failure',
+        () async {
+          Http.fake((MagicRequest request) {
+            switchDatabase();
+
+            return Http.response({'data': <Object?>[], 'cursor': 'x'}, status);
+          });
+
+          final SyncReport report = await _TestFeed(
+            resource: 'items',
+            pendingRows: half == 'push'
+                ? const <SyncPushRow>[
+                    (data: {'id': 1}, mark: 100),
+                  ]
+                : const <SyncPushRow>[],
+          ).run(scope: 'scope-a', account: 'acc-1');
+
+          expect(report.failure, startsWith('sync failed'));
+          expect(DB.select('SELECT * FROM sync_cursors'), isEmpty);
+        },
+      );
+    }
+  });
 
   test(
     'a feed whose resource is "items" requests /items/sync and /items',

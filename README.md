@@ -110,7 +110,7 @@ Future<void> main() async {
 |--------|---------|
 | `DB.table(name)` | A `QueryBuilder`: `where`, `whereNull`, `orderBy`, `limit`, `get`, `first`, `count`, `exists`, `insert`, `update`, `delete`. |
 | `DB.select(sql, params)`, `DB.insert`, `DB.update`, `DB.delete`, `DB.statement` | Synchronous raw SQL with `?` placeholders. |
-| `DB.transaction(callback)` | One transaction; rolls back when the callback throws. |
+| `DB.transaction(callback)` | One transaction; rolls back when the callback throws. Overlapping calls run one after the other. |
 | `Schema.create`, `Schema.table`, `Schema.drop`, `Schema.dropIfExists`, `Schema.rename` | Table changes. |
 
 Writes keep only the keys the table has a column for, so a stray attribute never fails an insert; a write to a table that does not exist yet throws a `StateError` naming it. Plain table and column names are quoted, so a column called `order` works; an expression such as `lower(email)` or `name COLLATE NOCASE` is written as given, and `select([...])` entries stay raw SQL.

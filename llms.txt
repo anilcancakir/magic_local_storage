@@ -67,7 +67,7 @@ Future<void> main() async {
 
 - [Installation](https://anilcancakir.com/magic/docs/local_storage/getting-started/installation.md): install, requirements, registering the provider and config, web setup.
 - [Configuration](https://anilcancakir.com/magic/docs/local_storage/basics/configuration.md): the `database` config, platforms, `DatabaseManager`.
-- [Queries](https://anilcancakir.com/magic/docs/local_storage/basics/queries.md): `DB`, `QueryBuilder`, transactions.
+- [Queries](https://anilcancakir.com/magic/docs/local_storage/basics/queries.md): `DB`, `QueryBuilder`, transactions and what happens when they overlap.
 - [Migrations](https://anilcancakir.com/magic/docs/local_storage/basics/migrations.md): `Migration`, `Schema`, `Blueprint`, `Migrator`.
 - [Models](https://anilcancakir.com/magic/docs/local_storage/basics/models.md): `useLocal`, `LocalModelStore`, `QueryModelStore`, the `StateError`.
 - [Seeding](https://anilcancakir.com/magic/docs/local_storage/basics/seeding.md): `Seeder`, `Factory`, `Seeding.run`.

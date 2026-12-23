@@ -122,7 +122,14 @@ class Migrator {
   /// fails still leaves somewhere to record the retry. A host that wrapped the
   /// call in its own transaction and rolls back takes the table with it; that
   /// is harmless, because every entry point creates it again.
-  Future<List<String>> run(List<Migration> migrations) async {
+  ///
+  /// A `DB.transaction` open elsewhere is waited for, and other writes wait for
+  /// the run.
+  Future<List<String>> run(List<Migration> migrations) {
+    return _db.writes.hold(() => _run(migrations));
+  }
+
+  Future<List<String>> _run(List<Migration> migrations) async {
     // Ensure migrations table exists
     await _ensureMigrationsTable();
 
@@ -204,7 +211,11 @@ class Migrator {
   ///   CreatePostsTable(),
   /// ]);
   /// ```
-  Future<List<String>> rollback(List<Migration> migrations) async {
+  Future<List<String>> rollback(List<Migration> migrations) {
+    return _db.writes.hold(() => _rollback(migrations));
+  }
+
+  Future<List<String>> _rollback(List<Migration> migrations) async {
     await _ensureMigrationsTable();
 
     // Get the last batch
@@ -236,7 +247,11 @@ class Migrator {
   }
 
   /// Reset the database by rolling back all migrations.
-  Future<List<String>> reset(List<Migration> migrations) async {
+  Future<List<String>> reset(List<Migration> migrations) {
+    return _db.writes.hold(() => _reset(migrations));
+  }
+
+  Future<List<String>> _reset(List<Migration> migrations) async {
     await _ensureMigrationsTable();
 
     final executed = await _getExecutedMigrations();
@@ -257,9 +272,11 @@ class Migrator {
   }
 
   /// Refresh the database (reset then run all migrations).
-  Future<void> refresh(List<Migration> migrations) async {
-    await reset(migrations);
-    await run(migrations);
+  Future<void> refresh(List<Migration> migrations) {
+    return _db.writes.hold(() async {
+      await reset(migrations);
+      await run(migrations);
+    });
   }
 
   /// Get the list of executed migrations.
