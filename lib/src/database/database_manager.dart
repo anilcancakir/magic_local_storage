@@ -82,7 +82,7 @@ class DatabaseManager {
   @visibleForTesting
   void setConnection(CommonDatabase connection) {
     _connection = connection;
-    _writes = WriteQueue();
+    _renewWrites();
   }
 
   /// Initialize the database connection.
@@ -174,7 +174,12 @@ class DatabaseManager {
   void dispose() {
     _connection?.close();
     _connection = null;
-    _writes = WriteQueue();
+    _renewWrites();
     _schemaCache.clear();
+  }
+
+  void _renewWrites() {
+    _writes.close();
+    _writes = WriteQueue();
   }
 }

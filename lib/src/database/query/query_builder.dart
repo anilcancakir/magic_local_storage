@@ -345,7 +345,11 @@ class QueryBuilder {
   ///   'email': 'john@example.com',
   /// });
   /// ```
-  Future<int> insert(Map<String, dynamic> data) async {
+  Future<int> insert(Map<String, dynamic> data) {
+    return _db.writes.hold(() => _insert(data));
+  }
+
+  Future<int> _insert(Map<String, dynamic> data) async {
     // Filter data to only include existing columns
     final filteredData = await _filterDataBySchema(data);
 
@@ -358,14 +362,11 @@ class QueryBuilder {
     final values = filteredData.values.toList();
 
     final sql = 'INSERT INTO $_wrappedTable ($columns) VALUES ($placeholders)';
+    _db.connection.execute(sql, _prepareValues(values));
 
-    return _db.writes.write(() {
-      _db.connection.execute(sql, _prepareValues(values));
-
-      // Return last insert ID
-      final result = _db.connection.select('SELECT last_insert_rowid() as id');
-      return result.first['id'] as int;
-    });
+    // Return last insert ID
+    final result = _db.connection.select('SELECT last_insert_rowid() as id');
+    return result.first['id'] as int;
   }
 
   /// Insert multiple records.
@@ -389,7 +390,11 @@ class QueryBuilder {
   ///   .where('id', 1)
   ///   .update({'name': 'Updated Name'});
   /// ```
-  Future<int> update(Map<String, dynamic> data) async {
+  Future<int> update(Map<String, dynamic> data) {
+    return _db.writes.hold(() => _update(data));
+  }
+
+  Future<int> _update(Map<String, dynamic> data) async {
     // Filter data to only include existing columns
     final filteredData = await _filterDataBySchema(data);
 
@@ -406,14 +411,11 @@ class QueryBuilder {
     final whereParams = _buildWhereParams();
 
     final sql = 'UPDATE $_wrappedTable SET $setClauses$whereSql';
+    _db.connection.execute(sql, [..._prepareValues(values), ...whereParams]);
 
-    return _db.writes.write(() {
-      _db.connection.execute(sql, [..._prepareValues(values), ...whereParams]);
-
-      // Return affected rows
-      final result = _db.connection.select('SELECT changes() as count');
-      return result.first['count'] as int;
-    });
+    // Return affected rows
+    final result = _db.connection.select('SELECT changes() as count');
+    return result.first['count'] as int;
   }
 
   /// Delete records matching the query.
@@ -421,19 +423,20 @@ class QueryBuilder {
   /// ```dart
   /// await DB.table('users').where('id', 1).delete();
   /// ```
-  Future<int> delete() async {
+  Future<int> delete() {
+    return _db.writes.hold(_delete);
+  }
+
+  Future<int> _delete() async {
     final whereSql = _buildWhereSql();
     final whereParams = _buildWhereParams();
 
     final sql = 'DELETE FROM $_wrappedTable$whereSql';
+    _db.connection.execute(sql, whereParams);
 
-    return _db.writes.write(() {
-      _db.connection.execute(sql, whereParams);
-
-      // Return affected rows
-      final result = _db.connection.select('SELECT changes() as count');
-      return result.first['count'] as int;
-    });
+    // Return affected rows
+    final result = _db.connection.select('SELECT changes() as count');
+    return result.first['count'] as int;
   }
 
   /// Truncate the table (delete all rows).
@@ -441,10 +444,10 @@ class QueryBuilder {
   /// ```dart
   /// await DB.table('logs').truncate();
   /// ```
-  Future<void> truncate() async {
-    await _db.writes.write(
-      () => _db.connection.execute('DELETE FROM $_wrappedTable'),
-    );
+  Future<void> truncate() {
+    return _db.writes.hold(() async {
+      _db.connection.execute('DELETE FROM $_wrappedTable');
+    });
   }
 
   // ---------------------------------------------------------------------------

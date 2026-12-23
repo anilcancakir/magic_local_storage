@@ -17,6 +17,44 @@ class _CreateTags extends Migration {
   void down() => Schema.dropIfExists('tags');
 }
 
+/// A feed that adopts rows the way the sync guide shows it.
+class _NotesFeed extends SyncFeed {
+  const _NotesFeed({this.isAtomic = false});
+
+  /// Whether a row is adopted in a transaction of its own.
+  final bool isAtomic;
+
+  @override
+  String get feed => 'notes';
+
+  @override
+  String get resource => 'notes';
+
+  @override
+  String get envelopeKey => 'notes';
+
+  @override
+  Future<List<SyncPushRow>> pending({
+    required String account,
+    required int sinceMillis,
+    required String scope,
+  }) async => const [];
+
+  @override
+  Future<bool> adoptRow({
+    required String account,
+    required Map<String, dynamic> row,
+  }) async {
+    Future<void> write() async => DB.statement(
+      'INSERT INTO notes (text) VALUES (?)',
+      <Object?>[row['text']],
+    );
+    await (isAtomic ? DB.transaction(write) : write());
+
+    return true;
+  }
+}
+
 void main() {
   setUp(() {
     MagicApp.reset();
@@ -190,6 +228,80 @@ void main() {
       expect(await notes(), ['before']);
     });
 
+    for (final bool isKnown in [true, false]) {
+      test('keeps its place before a transaction called in the same step, '
+          'columns ${isKnown ? 'cached' : 'not read yet'}', () async {
+        if (isKnown) await insert('0');
+        final List<String> seen = <String>[];
+
+        await Future.wait([
+          insert('1'),
+          DB.table('notes').where('text', '1').update({'text': '2'}),
+          DB.transaction(() async => seen.addAll(await notes())),
+        ]);
+
+        expect(seen, [if (isKnown) '0', '2']);
+      });
+    }
+
+    test('decides an upsert after the rollback, not before', () async {
+      final QueryModelStore store = QueryModelStore();
+      await store.insert('notes', {'id': 1, 'text': 'old'});
+
+      final Completer<void> gate = Completer<void>();
+      final Future<void> failing = DB.transaction(() async {
+        await DB.table('notes').where('id', 1).delete();
+        await gate.future;
+        throw const FormatException('no');
+      });
+      await settle();
+      final Future<void> written = store.upsert('notes', 'id', 1, {
+        'id': 1,
+        'text': 'new',
+      });
+
+      gate.complete();
+      await expectLater(failing, throwsFormatException);
+      await written;
+
+      expect(await notes(), ['new']);
+    });
+
+    for (final bool isAtomic in [false, true]) {
+      test('of a sync feed lands with its bookmark, '
+          '${isAtomic ? 'in a transaction' : 'by a raw statement'}', () async {
+        Http.fake({
+          'notes*': Http.response({
+            'data': [
+              {'text': 'adopted'},
+            ],
+            'cursor': 'next',
+            'has_more': false,
+          }),
+        });
+        addTearDown(Http.unfake);
+        final Completer<void> gate = Completer<void>();
+        final Future<void> failing = DB.transaction(() async {
+          await gate.future;
+          throw const FormatException('no');
+        });
+        final Future<SyncReport> run = _NotesFeed(isAtomic: isAtomic)
+            .run(scope: 's', account: 'a');
+        await settle();
+
+        gate.complete();
+        await expectLater(failing, throwsFormatException);
+        final SyncReport report = await run.timeout(const Duration(seconds: 5));
+
+        expect(report.failure, isNull);
+        expect(await notes(), ['adopted']);
+        expect(
+          const SyncLedger().read(scope: 's', feed: 'notes').pullCursor,
+          'next',
+        );
+      });
+    }
+
     test('keeps its place before a transaction called later', () async {
       final (Completer<void> gate, Future<void> first) = open();
       await settle();
@@ -327,5 +439,28 @@ void main() {
     await insert('new').timeout(const Duration(seconds: 5));
 
     expect(await notes(), ['new']);
+  });
+
+  test('nothing left over from a closed connection reaches the next', () async {
+    final (Completer<void> gate, Future<void> old) = open();
+    await settle();
+    final Future<void> waiting = DB.table('notes').truncate();
+    final Future<void> expectWaiting = expectLater(waiting, throwsStateError);
+    final Future<void> expectOld = expectLater(old, throwsStateError);
+
+    DatabaseManager().dispose();
+    DatabaseManager().setConnection(sqlite3.openInMemory());
+    DB.statement('CREATE TABLE notes (id INTEGER PRIMARY KEY, text TEXT)');
+    final (Completer<void> nextGate, Future<void> next) = open();
+    await settle();
+
+    gate.complete();
+    await expectOld;
+    await expectWaiting;
+    expect(DatabaseManager().connection.autocommit, isFalse);
+    nextGate.complete();
+    await next;
+
+    expect(await notes(), ['open']);
   });
 }

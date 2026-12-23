@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:magic/magic.dart';
 
+import '../database/database_manager.dart';
 import 'sync_ledger.dart';
 
 /// One local row a push owes the server: the wire payload and the local
@@ -119,6 +120,10 @@ abstract class SyncFeed {
   ///
   /// A row this client cannot read answers false rather than throwing: one
   /// such row must not stop the rest of a page from landing.
+  ///
+  /// Runs while no other transaction is open and other writes wait, so a
+  /// `DB.statement` here is not rolled back with somebody else's work. Do not
+  /// await a write that was started outside it.
   @protected
   Future<bool> adoptRow({
     required String account,
@@ -368,7 +373,12 @@ abstract class SyncFeed {
     for (final Object? row in rows) {
       if (row is! Map<String, dynamic>) continue;
 
-      if (await adoptRow(account: account, row: row)) adopted++;
+      // The bookmark moves past this row, so it must not land in a transaction
+      // from elsewhere and be rolled back with it.
+      final bool isNewer = await DatabaseManager().writes.hold(
+        () => adoptRow(account: account, row: row),
+      );
+      if (isNewer) adopted++;
     }
 
     return adopted;

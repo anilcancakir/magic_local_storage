@@ -77,9 +77,9 @@ class SyncLedger {
     required String? pullCursor,
     required int pushMark,
   }) {
-    return DatabaseManager().writes.write(
-      () => _replace(scope, feed, account, pullCursor, pushMark),
-    );
+    return DatabaseManager().writes.hold(() async {
+      _replace(scope, feed, account, pullCursor, pushMark);
+    });
   }
 
   void _replace(

@@ -25,7 +25,8 @@ class WriteQueue {
   /// Runs [body] with the queue to itself until its future completes.
   ///
   /// It starts in this call when nothing else has the turn. Inside another
-  /// [hold] it is part of that one and does not wait.
+  /// [hold] it is part of that one and does not wait. Fails with a
+  /// [StateError] when the queue closes before its turn.
   Future<T> hold<T>(Future<T> Function() body) async {
     if (isInside) return body();
     if (_isTaken) await _turn();
@@ -40,16 +41,13 @@ class WriteQueue {
     }
   }
 
-  /// Runs [statements], which cannot be interrupted, when it is their turn: in
-  /// this call unless somebody else has it.
-  Future<T> write<T>(T Function() statements) async {
-    if (!_isTaken || isInside) return statements();
-
-    await _turn();
-    try {
-      return statements();
-    } finally {
-      _next();
+  /// Turns away everybody who waits, for a connection that is gone: what they
+  /// would write belongs to it, not to the one that follows.
+  void close() {
+    while (_waiting.isNotEmpty) {
+      _waiting.removeFirst().completeError(
+        StateError('The database connection closed before this write ran.'),
+      );
     }
   }
 

@@ -132,7 +132,7 @@ Do not call `DB.commit()` or `DB.rollback()` inside the callback: the block owns
 
 All of the app shares one connection. When a background sync and somebody tapping save meet, `DB.transaction` calls run one after the other, in the order they were made. A `QueryBuilder` or model write, `SyncLedger.write` or a `Migrator` run from outside the callback waits for the open transaction, so it is not rolled back with it. An error frees the queue for the next one.
 
-- `DB.statement`, `DB.insert`, `DB.update`, `DB.delete` and `Schema` are synchronous and cannot wait. Called from elsewhere while a transaction is open, they still land in it; write through `DB.table` where work can overlap.
+- `DB.statement`, `DB.insert`, `DB.update`, `DB.delete` and `Schema` are synchronous and cannot wait. Called from elsewhere while a transaction is open, they still land in it; write through `DB.table` where work can overlap. `SyncFeed.adoptRow` has its turn already, so a raw statement is safe there.
 - Reads do not wait, and see what the open transaction has written so far.
 - Do not await work inside the callback that was started outside it and writes, such as an earlier `DB.transaction` call: it waits for this transaction, and this transaction waits for it.
 
