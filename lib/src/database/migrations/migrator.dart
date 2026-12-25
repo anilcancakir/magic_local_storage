@@ -185,8 +185,7 @@ class Migrator {
       // future, so the only entry the cache can hold mid-run is
       // `magic_migrations`, which survives the rollback. It costs one map
       // clear and stops being a no-op the day a synchronous introspection
-      // helper lands. Deliberately untested rather than tested vacuously: a
-      // test for it passes with the line deleted.
+      // helper lands.
       _db.clearSchemaCache();
 
       rethrow;
