@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -60,12 +61,34 @@ void main() {
   });
 
   group('background_checkpoint', () {
+    late Completer<void> started;
+
+    setUp(() => started = Completer<void>());
+
+    /// Tells [started] about each move from the timer that starts it: one that
+    /// fails is over sooner than a poll can see it.
+    Timer createTimer(
+      Zone self,
+      ZoneDelegate parent,
+      Zone zone,
+      Duration duration,
+      void Function() callback,
+    ) => parent.createTimer(zone, duration, () {
+      callback();
+      if (duration != BackgroundCheckpoint.delay) return;
+      started.complete();
+      started = Completer<void>();
+    });
+
     Future<Database> connect({required String journal}) async {
-      final Database db = await ConnectionFactory().connect({
-        'database': 'probe.db',
-        'journal_mode': journal,
-        'background_checkpoint': true,
-      });
+      final Database db = await runZoned(
+        () => ConnectionFactory().connect({
+          'database': 'probe.db',
+          'journal_mode': journal,
+          'background_checkpoint': true,
+        }),
+        zoneSpecification: ZoneSpecification(createTimer: createTimer),
+      );
       addTearDown(db.close);
 
       return db;
@@ -99,14 +122,9 @@ void main() {
       expect(limitOf(db), 10000);
     });
 
-    /// Completes once a move of the log is under way, and fails after a while.
-    Future<void> moveStarts() async {
-      final Stopwatch waited = Stopwatch()..start();
-      while (!BackgroundCheckpoint.isRunning) {
-        if (waited.elapsed.inSeconds > 10) fail('No move of the log started.');
-        await Future<void>.delayed(const Duration(milliseconds: 1));
-      }
-    }
+    /// Completes as the next move of the log starts, and fails after a while.
+    Future<void> moveStarts() =>
+        started.future.timeout(const Duration(seconds: 10));
 
     /// A table with one row of 20 MB, whose move takes a while.
     void fill(Database db) {
