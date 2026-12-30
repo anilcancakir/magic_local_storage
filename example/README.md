@@ -13,7 +13,7 @@ flutter run -d macos
 For a web target, create it with `--platforms=web` and put `web/sqlite3.wasm`, which the browser loads SQLite from, in place by hand: the example has no dowel dispatcher, so `local_storage:install` does not run here. Download the wasm of the `sqlite3` release in `example/pubspec.lock` from the [sqlite3.dart releases](https://github.com/simolus3/sqlite3.dart/releases):
 
 ```bash
-curl -L https://github.com/simolus3/sqlite3.dart/releases/download/sqlite3-3.9.1/sqlite3.wasm -o web/sqlite3.wasm
+curl -L https://github.com/simolus3/sqlite3.dart/releases/download/sqlite3-3.9.2/sqlite3.wasm -o web/sqlite3.wasm
 ```
 
 In your own app, `dart run magic:dowel magic:install` scaffolds the dispatcher and `dart run magic:dowel plugin:install magic_local_storage` then downloads it for you.

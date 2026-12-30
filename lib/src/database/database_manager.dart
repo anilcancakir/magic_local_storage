@@ -176,12 +176,18 @@ class DatabaseManager {
   }
 
   /// Close the database connection.
+  ///
+  /// Await [filesReleased] before you copy, move or delete the database file.
   void dispose() {
     _connection?.close();
     _connection = null;
     _renewWrites();
     _schemaCache.clear();
   }
+
+  /// Completes when no isolate holds the files of a connection that was closed.
+  /// With `background_checkpoint` one can for a moment after [dispose].
+  Future<void> filesReleased() => ConnectionFactory().released();
 
   void _renewWrites() {
     _writes.close();

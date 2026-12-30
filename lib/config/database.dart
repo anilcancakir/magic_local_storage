@@ -11,8 +11,9 @@
 ///
 /// A native connection also takes `busy_timeout`, `journal_mode`,
 /// `synchronous` and `cache_size`, each run as the pragma of its name when the
-/// database opens. None is set here: an app that wants them registers its own
-/// map.
+/// database opens, and `background_checkpoint`, which moves the write-ahead log
+/// into the file from another isolate. None is set here: an app that wants them
+/// registers its own map.
 Map<String, dynamic> get databaseConfig => {
   'database': {
     'default': 'sqlite',

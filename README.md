@@ -251,6 +251,7 @@ Rules for an agent writing code against this package. Each one is a mistake that
 | Import `package:magic_local_storage/magic_local_storage.dart` only | Everything under `src/` is private; `cli.dart` is for the dowel dispatcher. |
 | Register `DatabaseServiceProvider` in `providers` and `() => databaseConfig` in `configFactories` | Neither is automatic; without the provider no `local_model_store` is bound. |
 | Set `journal_mode`, `synchronous` and `cache_size` on the connection for a large native database | They run as pragmas when it opens; none is set by default, and `wal` keeps two more files beside the database. |
+| Add `'background_checkpoint': true` beside `wal` when the app writes thousands of rows | Another isolate then moves the log into the database file, where SQLite does it inside a commit. |
 | Install the package before setting `useLocal => true` | Core's `InteractsWithPersistence` throws a `StateError` on every persistence leg when no store is bound. |
 | Keep `Migration.up()` and `down()` synchronous | `void up() async` compiles, and `run` records the migration at its first suspension. |
 | Never call `DB.commit()` or `DB.rollback()` in a migration or inside `DB.transaction` | The run or the block owns the transaction; `run` and `transaction` throw a `StateError` naming the mistake. |

@@ -73,7 +73,7 @@ Future<void> main() async {
 <a name="web-setup"></a>
 ## Web Setup
 
-Flutter web loads SQLite from `web/sqlite3.wasm`. The installer downloads the wasm of the `sqlite3` release your project resolved (read from `.dart_tool/package_config.json`, `sqlite3-3.9.1` when it cannot tell) into `web/` when the folder exists, and keeps a file that is already there. Add the web target later with `flutter create --platforms=web .`, then run:
+Flutter web loads SQLite from `web/sqlite3.wasm`. The installer downloads the wasm of the `sqlite3` release your project resolved (read from `.dart_tool/package_config.json`, `sqlite3-3.9.2` when it cannot tell) into `web/` when the folder exists, and keeps a file that is already there. Add the web target later with `flutter create --platforms=web .`, then run:
 
 ```bash
 dart run magic:dowel local_storage:install

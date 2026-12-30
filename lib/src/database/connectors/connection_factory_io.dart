@@ -4,6 +4,7 @@ import 'package:magic/magic.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
+import 'background_checkpoint.dart';
 import 'connection_factory_contract.dart';
 
 /// Native Connection Factory (IO).
@@ -35,6 +36,10 @@ class ConnectionFactory implements ConnectionFactoryContract {
     // Resolve the full database path
     final String dbPath = p.join(appDir.path, dbName);
 
+    // The last connection's log may still be on its way into the file, and a
+    // connection opened meanwhile can find the database locked.
+    await released();
+
     // Open the database. A double-quoted name must stay an identifier, so a
     // mistyped quoted column fails with "no such column" instead of being
     // compared as a string literal.
@@ -43,6 +48,9 @@ class ConnectionFactory implements ConnectionFactoryContract {
 
     try {
       _configure(db, config);
+      if (config['background_checkpoint'] == true) {
+        BackgroundCheckpoint.follow(db, dbPath);
+      }
     } catch (_) {
       db.close();
       rethrow;
@@ -50,6 +58,9 @@ class ConnectionFactory implements ConnectionFactoryContract {
 
     return db;
   }
+
+  @override
+  Future<void> released() => BackgroundCheckpoint.settled();
 
   /// Applies the pragmas [config] names; a key left out or null keeps SQLite's
   /// own setting.
