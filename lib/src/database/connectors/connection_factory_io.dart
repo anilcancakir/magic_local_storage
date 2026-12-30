@@ -41,6 +41,26 @@ class ConnectionFactory implements ConnectionFactoryContract {
     final Database db = sqlite3.open(dbPath);
     db.config.doubleQuotedStringLiterals = false;
 
+    _configure(db, config);
+
     return db;
+  }
+
+  /// Applies the pragmas [config] names, under the keys Laravel's `sqlite`
+  /// connection uses; a key left out or null keeps SQLite's own setting.
+  void _configure(Database db, Map<String, dynamic> config) {
+    // The wait comes first: changing the journal mode takes the write lock.
+    const List<String> pragmas = <String>[
+      'busy_timeout',
+      'journal_mode',
+      'synchronous',
+      'cache_size',
+    ];
+
+    for (final String pragma in pragmas) {
+      final Object? value = config[pragma];
+
+      if (value != null) db.execute('PRAGMA $pragma = $value');
+    }
   }
 }
