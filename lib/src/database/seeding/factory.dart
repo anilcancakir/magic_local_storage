@@ -80,7 +80,7 @@ abstract class Factory<T extends Model> {
   ///   return {
   ///     'name': faker.person.name(),
   ///     'email': faker.internet.email(),
-  ///     'created_at': DateTime.now().toIso8601String(),
+  ///     'created_at': Carbon.now(),
   ///   };
   /// }
   /// ```

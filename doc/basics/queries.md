@@ -110,6 +110,23 @@ Future<void> main() async {
 
 Values are converted on the way in: `bool` becomes `1` or `0`, `DateTime` and `Carbon` become ISO 8601 text, and a `Map` or `List` becomes JSON text. Reads return the raw SQLite values, so a boolean column comes back as `0` or `1`; a `Model` cast turns them back, see [Models](./models.md).
 
+> [!WARNING]
+> SQLite compares dates as text. On magic 2 a `Model` stores `created_at`, `updated_at` and every `datetime` column as UTC text (`2026-01-02T07:00:00.000Z`), while the builder writes a local `DateTime` or `Carbon` as local text without a zone. Give such a column the same text, in `where` and also in `insert` and `update`, or rows are missed without an error:
+>
+> ```dart
+> import 'package:magic/magic.dart';
+> import 'package:magic_local_storage/magic_local_storage.dart';
+>
+> Future<void> main() async {
+>   final Carbon today = Carbon.now().startOfDay();
+>   final rows = await DB.table('notes').where('created_at', '>=', UtcDateTimeCast.textOf(today)).get();
+>
+>   print(rows);
+> }
+> ```
+>
+> `date(created_at)` answers the UTC day there. For a day of the device, compare with the text of its first moment and of the next day's. An app coming from magic 1 has rows in the old text: read [Rows Already Stored](https://anilcancakir.com/magic/docs/getting-started/upgrade#stored-rows) before the first save.
+
 <a name="transactions"></a>
 ## Transactions
 
