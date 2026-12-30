@@ -49,6 +49,7 @@ Requires Dart >=3.13, Flutter >=3.47 and `magic` >=1.3.0 <3.0.0. The installer a
 7. `DB.transaction` owns its transaction. A `DB.commit()` or `DB.rollback()` inside it makes the call throw. For manual control use `beginTransaction`, `commit` and `rollback` throughout and do not mix the two.
 8. Overlapping `DB.transaction` calls queue, and `DB.table` and model writes from outside wait for the open one. The synchronous `DB.statement`, `DB.insert`, `DB.update`, `DB.delete` and `Schema` cannot wait and land in it, so use `DB.table` where work can overlap. A `DB.transaction` inside another throws a `StateError`: write directly there.
 9. Every write of the app waits for the open callback. Keep requests out of it, await everything it starts, and never await in it a write that was started outside it; the two wait for each other. `.timeout()` on the call cancels nothing, so do not retry after it.
+10. On magic 2 a `Model` stores its timestamps and `datetime` columns as UTC text, while the builder writes a local `DateTime` or `Carbon` as local text; SQLite compares text, so rows are missed without an error. Bind `UtcDateTimeCast.textOf(moment)` to such a column in `where`, `insert` and `update`.
 
 ## Seeding rules
 
