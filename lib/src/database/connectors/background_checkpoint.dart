@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:isolate';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:magic/magic.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -22,8 +23,8 @@ class BackgroundCheckpoint {
   /// isolate a second and not one each.
   static const Duration delay = Duration(seconds: 1);
 
-  /// The moves under way, by the path of their database.
-  static final Map<String, Future<void>> _moves = <String, Future<void>>{};
+  /// The moves under way, of every connection. None of them fails.
+  static final Set<Future<void>> _moves = <Future<void>>{};
 
   final String _path;
 
@@ -46,12 +47,15 @@ class BackgroundCheckpoint {
     );
   }
 
-  /// The move of the log of the database at [path] that is under way, or null.
-  /// It can outlive the connection it was started for, and never fails.
+  /// Completes when no move is under way. One can outlive the connection it was
+  /// started for.
   ///
   /// As the last connection it locks the file while it cleans up, so another
   /// one that sets `journal_mode` meanwhile gets `database is locked`.
-  static Future<void>? running(String path) => _moves[path];
+  static Future<void> settled() => Future.wait(_moves);
+
+  @visibleForTesting
+  static bool get isRunning => _moves.isNotEmpty;
 
   void _onCommit() {
     if (_isRunning) {
@@ -60,10 +64,12 @@ class BackgroundCheckpoint {
       return;
     }
 
-    _timer ??= Timer(delay, () => _moves[_path] = _move());
+    _timer ??= Timer(delay, _move);
   }
 
   Future<void> _move() async {
+    final Completer<void> moved = Completer<void>();
+    _moves.add(moved.future);
     _timer = null;
     _isRunning = true;
     try {
@@ -73,9 +79,11 @@ class BackgroundCheckpoint {
     } on RemoteError catch (error) {
       // The isolate ended before it answered.
       _warn(error);
+    } finally {
+      _isRunning = false;
+      _moves.remove(moved.future);
+      moved.complete();
     }
-    _isRunning = false;
-    unawaited(_moves.remove(_path));
 
     if (!_isWaiting || _isClosed) return;
     _isWaiting = false;

@@ -38,7 +38,7 @@ class ConnectionFactory implements ConnectionFactoryContract {
 
     // The last connection's log may still be on its way into the file, and a
     // connection opened meanwhile can find the database locked.
-    await BackgroundCheckpoint.running(dbPath);
+    await released();
 
     // Open the database. A double-quoted name must stay an identifier, so a
     // mistyped quoted column fails with "no such column" instead of being
@@ -58,6 +58,9 @@ class ConnectionFactory implements ConnectionFactoryContract {
 
     return db;
   }
+
+  @override
+  Future<void> released() => BackgroundCheckpoint.settled();
 
   /// Applies the pragmas [config] names; a key left out or null keeps SQLite's
   /// own setting.

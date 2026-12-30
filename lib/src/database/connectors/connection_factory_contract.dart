@@ -21,4 +21,7 @@ abstract class ConnectionFactoryContract {
   ///
   /// Returns a [CommonDatabase] instance that works on both platforms.
   Future<CommonDatabase> connect(Map<String, dynamic> config);
+
+  /// Completes when nothing but an open connection still holds a database file.
+  Future<void> released();
 }

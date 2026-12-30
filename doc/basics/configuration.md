@@ -84,9 +84,9 @@ Map<String, dynamic> get databaseConfig => {
 
 SQLite ignores a journal mode it does not know and reads an unknown `synchronous` as a weaker one, with no error, so check the spelling: `delete`, `truncate`, `persist`, `memory`, `wal` or `off`, and `off`, `normal`, `full` or `extra`.
 
-With `wal` the database is up to three files: a `-wal` and a `-shm` file stand beside it while it is open, and after a process that was killed. Copy, move or delete the three together, and only while the connection is closed. With `background_checkpoint` an isolate can hold them for a moment longer: wait until the `-wal` file is gone. The mode is stored in the file, so taking the key out does not go back; set `'journal_mode': 'delete'` for that. The keys do nothing on the web.
+With `wal` the database is up to three files: a `-wal` and a `-shm` file stand beside it while it is open, and after a process that was killed. Copy, move or delete the three together, and only while the connection is closed. With `background_checkpoint` an isolate can hold them for a moment longer, so `await DatabaseManager().filesReleased()` after `dispose()` first. Do not wait for the `-wal` file to go away: it can stay. The mode is stored in the file, so taking the key out does not go back; set `'journal_mode': 'delete'` for that. The keys do nothing on the web.
 
-In `wal` mode a commit goes to the log, and the log has to be moved into the database file now and then. SQLite does that inside the commit that takes the log past 1,000 pages, so a large sync on the UI isolate drops frames there. With `background_checkpoint` a short-lived isolate moves it over a connection of its own, at most once a second after a commit. The connection still moves the log itself once it reaches 10,000 pages, 40 MB at SQLite's page size, so the `-wal` file often grows to about that, and further under one larger transaction or while a read stays open. An app that links the system's SQLite in place of the bundled one needs 3.51.3 or later here: before it, two connections to one database could in rare cases damage it. A move that fails is logged as a warning, no row is lost, and the next commit tries again.
+In `wal` mode a commit goes to the log, and the log has to be moved into the database file now and then. SQLite does that inside the commit that takes the log past 1,000 pages, so a large sync on the UI isolate drops frames there. With `background_checkpoint` a short-lived isolate moves it over a connection of its own, at most once a second after a commit. The connection still moves the log itself once it reaches 10,000 pages, 40 MB at SQLite's page size, so the `-wal` file can grow to about that, and further under one larger transaction or while a read stays open. An app that links the system's SQLite in place of the bundled one needs 3.51.3 or later here: before it, two connections to one database could in rare cases damage it. A move that fails is logged as a warning, no row is lost, and the next commit tries again.
 
 <a name="platforms"></a>
 ## Platforms
@@ -126,6 +126,7 @@ Future<void> main() async {
 | `getColumns(table)`, `hasColumn(table, column)` | Column names from `PRAGMA table_info`, cached per table. |
 | `clearSchemaCache([table])` | Forgets the cached columns; `Schema` and `Migrator` call it after every change. |
 | `dispose()` | Closes the connection and clears the cache. |
+| `filesReleased()` | Completes when no isolate holds the files of a closed connection any more; await it before you copy, move or delete them. |
 
 The query builder and the model store filter every write against `getColumns`, so a stale cache after a manual `ALTER TABLE` drops the new column silently. Use `Schema.table` for column changes, or call `clearSchemaCache` yourself.
 

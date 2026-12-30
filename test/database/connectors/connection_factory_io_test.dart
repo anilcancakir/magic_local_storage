@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:magic/magic.dart';
 import 'package:magic_local_storage/src/database/connectors/background_checkpoint.dart';
 import 'package:magic_local_storage/src/database/connectors/connection_factory_io.dart';
+import 'package:magic_local_storage/src/database/database_manager.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 void main() {
@@ -98,43 +99,88 @@ void main() {
       expect(limitOf(db), 10000);
     });
 
-    /// Closes [db] while its log is being moved.
-    Future<void> closeDuringMove(Database db) async {
-      db.execute('CREATE TABLE notes (body TEXT)');
-      db.execute('INSERT INTO notes VALUES (?)', ['x' * 5000000]);
-      while (BackgroundCheckpoint.running('${documents.path}/probe.db') ==
-          null) {
-        await Future<void>.delayed(const Duration(milliseconds: 5));
+    /// Completes once a move of the log is under way, and fails after a while.
+    Future<void> moveStarts() async {
+      final Stopwatch waited = Stopwatch()..start();
+      while (!BackgroundCheckpoint.isRunning) {
+        if (waited.elapsed.inSeconds > 10) fail('No move of the log started.');
+        await Future<void>.delayed(const Duration(milliseconds: 1));
       }
-      db.close();
     }
 
+    /// A table with one row of 20 MB, whose move takes a while.
+    void fill(Database db) {
+      db.execute('CREATE TABLE notes (body TEXT)');
+      db.execute('INSERT INTO notes VALUES (?)', ['x' * 20000000]);
+    }
+
+    test('a commit during a move is moved after it', () async {
+      final Database db = await connect(journal: 'wal');
+      fill(db);
+      await moveStarts();
+      db.execute('INSERT INTO notes VALUES (?)', ['y' * 1000000]);
+      await BackgroundCheckpoint.settled();
+      await moveStarts();
+      await BackgroundCheckpoint.settled();
+
+      expect(
+        File('${documents.path}/probe.db').lengthSync(),
+        greaterThan(21000000),
+      );
+    });
+
+    test('a move that fails is logged, and the rows stay', () async {
+      final FakeLogManager log = Log.fake();
+      addTearDown(Log.unfake);
+      final Database db = await connect(journal: 'wal');
+      db.execute('CREATE TABLE notes (body TEXT)');
+      File('${documents.path}/probe.db')
+          .renameSync('${documents.path}/moved.db');
+      await moveStarts();
+      await BackgroundCheckpoint.settled();
+
+      log.assertLoggedCount(1);
+      expect(db.select('SELECT count(*) AS n FROM notes').first['n'], 0);
+    });
+
     test('a new connection waits for a move the last one left', () async {
-      await closeDuringMove(await connect(journal: 'wal'));
+      final Database first = await connect(journal: 'wal');
+      fill(first);
+      await moveStarts();
+      first.close();
 
       final Database db = await connect(journal: 'wal');
 
-      expect(
-        BackgroundCheckpoint.running('${documents.path}/probe.db'),
-        isNull,
-      );
+      expect(BackgroundCheckpoint.isRunning, isFalse);
       expect(db.select('SELECT count(*) AS n FROM notes').first['n'], 1);
+    });
+
+    test('the files are free once they are said to be', () async {
+      final Database db = await connect(journal: 'wal');
+      fill(db);
+      await moveStarts();
+      db.close();
+      expect(BackgroundCheckpoint.isRunning, isTrue);
+
+      await DatabaseManager().filesReleased();
+
+      expect(BackgroundCheckpoint.isRunning, isFalse);
     });
 
     test(
       'a move that fails after the connection closed says nothing',
       () async {
+        final FakeLogManager log = Log.fake();
+        addTearDown(Log.unfake);
         final Database db = await connect(journal: 'wal');
-        await closeDuringMove(db);
-        final Future<void>? move = BackgroundCheckpoint.running(
-          '${documents.path}/probe.db',
-        );
-        for (final FileSystemEntity file in documents.listSync()) {
-          file.deleteSync();
-        }
+        db.execute('CREATE TABLE notes (body TEXT)');
+        File('${documents.path}/probe.db')
+            .renameSync('${documents.path}/moved.db');
+        await moveStarts();
+        db.close();
+        await BackgroundCheckpoint.settled();
 
-        // No log service is bound here, so a warning would throw.
-        await expectLater(move, completes);
+        log.assertNothingLogged();
       },
     );
 

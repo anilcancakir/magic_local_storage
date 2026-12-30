@@ -54,4 +54,7 @@ class ConnectionFactory implements ConnectionFactoryContract {
 
     return db;
   }
+
+  @override
+  Future<void> released() async {}
 }
