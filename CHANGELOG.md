@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **A native connection takes SQLite's tuning from its config.** `busy_timeout`, `journal_mode` and `synchronous`, named as on Laravel's `sqlite` connection, and `cache_size`, all under `database.connections.<name>`, run as pragmas when the database opens; a key left out keeps SQLite's own setting. With `'journal_mode': 'wal'`, `'synchronous': 'normal'` and `'cache_size': -16000` a screen that reads 20,000 rows on an iPhone 11 took 89 ms instead of 119 ms. See [Tuning SQLite](https://anilcancakir.com/magic/docs/local_storage/basics/configuration#tuning-sqlite).
+
+### Changed
+
+- **`DB.select` reads each value by its position.** It looked every column up by name again for every row.
+
 ## [1.2.0] - 2026-12-30
 
 ### Changed

@@ -8,6 +8,11 @@
 /// The database file lives under `MagicPaths.appData()` on native platforms
 /// (the documents directory, or purgeable cache storage on tvOS); on web it is
 /// backed by `sqlite3.wasm` and IndexedDB.
+///
+/// A native connection also takes `busy_timeout`, `journal_mode`,
+/// `synchronous` and `cache_size`, each run as the pragma of its name when the
+/// database opens. None is set here: an app that wants them registers its own
+/// map.
 Map<String, dynamic> get databaseConfig => {
   'database': {
     'default': 'sqlite',

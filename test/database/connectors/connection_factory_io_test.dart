@@ -76,4 +76,58 @@ void main() {
       ),
     );
   });
+
+  Object? pragma(Database db, String name) =>
+      db.select('PRAGMA $name').single.values.single;
+
+  test('a refused key closes the file and says why', () async {
+    await expectLater(
+      ConnectionFactory().connect({
+        'database': 'probe.db',
+        'journal_mode': 'wal; CREATE TABLE extra (a INTEGER)',
+      }),
+      throwsArgumentError,
+    );
+
+    final Database db = await ConnectionFactory().connect({
+      'database': 'probe.db',
+    });
+    addTearDown(db.close);
+    expect(db.select('SELECT name FROM sqlite_master'), isEmpty);
+  });
+
+  test('the sqlite keys of the config reach the connection', () async {
+    final Database db = await ConnectionFactory().connect({
+      'database': 'probe.db',
+      'journal_mode': 'wal',
+      'synchronous': 'normal',
+      'busy_timeout': 1500,
+      'cache_size': -16000,
+    });
+    addTearDown(db.close);
+
+    expect(pragma(db, 'journal_mode'), 'wal');
+    expect(pragma(db, 'synchronous'), 1);
+    expect(pragma(db, 'busy_timeout'), 1500);
+    expect(pragma(db, 'cache_size'), -16000);
+  });
+
+  test('a key left out or null keeps what sqlite opens with', () async {
+    final Database plain = sqlite3.open('${documents.path}/plain.db');
+    addTearDown(plain.close);
+    final Database db = await ConnectionFactory().connect({
+      'database': 'probe.db',
+      'journal_mode': null,
+    });
+    addTearDown(db.close);
+
+    for (final String name in [
+      'journal_mode',
+      'synchronous',
+      'busy_timeout',
+      'cache_size',
+    ]) {
+      expect(pragma(db, name), pragma(plain, name), reason: name);
+    }
+  });
 }

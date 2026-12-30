@@ -41,6 +41,32 @@ class ConnectionFactory implements ConnectionFactoryContract {
     final Database db = sqlite3.open(dbPath);
     db.config.doubleQuotedStringLiterals = false;
 
+    try {
+      _configure(db, config);
+    } catch (_) {
+      db.close();
+      rethrow;
+    }
+
     return db;
+  }
+
+  /// Applies the pragmas [config] names; a key left out or null keeps SQLite's
+  /// own setting.
+  void _configure(Database db, Map<String, dynamic> config) {
+    // The wait comes first, so the ones after it wait for a reader.
+    const List<String> pragmas = <String>[
+      'busy_timeout',
+      'journal_mode',
+      'synchronous',
+      'cache_size',
+    ];
+
+    for (final String pragma in pragmas) {
+      final Object? value = config[pragma];
+
+      // `select` takes one statement and refuses a second one in the value.
+      if (value != null) db.select('PRAGMA $pragma = $value');
+    }
   }
 }

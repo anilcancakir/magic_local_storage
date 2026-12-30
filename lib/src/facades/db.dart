@@ -90,13 +90,12 @@ class DB {
     List<Object?> params = const [],
   ]) {
     final result = _db.connection.select(sql, params);
-    return result.map((row) {
-      final map = <String, dynamic>{};
-      for (final col in result.columnNames) {
-        map[col] = row[col];
-      }
-      return map;
-    }).toList();
+    final columns = result.columnNames;
+
+    return [
+      for (final row in result.rows)
+        {for (int i = 0; i < columns.length; i++) columns[i]: row[i]},
+    ];
   }
 
   /// Execute a raw SQL statement (INSERT, UPDATE, DELETE, etc.).
