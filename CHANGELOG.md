@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 ### Changed
 
 - **`DB.select` reads each value by its position.** It looked every column up by name again for every row.
+- **sqlite3 3.9.2 or later is required.** Before it, an isolate that was stopped while it closed a database could crash the app, which `background_checkpoint` makes likelier.
 
 ## [1.2.0] - 2026-12-30
 

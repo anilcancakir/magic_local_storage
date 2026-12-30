@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:magic/magic.dart';
+import 'package:magic_local_storage/src/database/connectors/background_checkpoint.dart';
 import 'package:magic_local_storage/src/database/connectors/connection_factory_io.dart';
 import 'package:sqlite3/sqlite3.dart';
 
@@ -96,6 +97,46 @@ void main() {
 
       expect(limitOf(db), 10000);
     });
+
+    /// Closes [db] while its log is being moved.
+    Future<void> closeDuringMove(Database db) async {
+      db.execute('CREATE TABLE notes (body TEXT)');
+      db.execute('INSERT INTO notes VALUES (?)', ['x' * 5000000]);
+      while (BackgroundCheckpoint.running('${documents.path}/probe.db') ==
+          null) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      db.close();
+    }
+
+    test('a new connection waits for a move the last one left', () async {
+      await closeDuringMove(await connect(journal: 'wal'));
+
+      final Database db = await connect(journal: 'wal');
+
+      expect(
+        BackgroundCheckpoint.running('${documents.path}/probe.db'),
+        isNull,
+      );
+      expect(db.select('SELECT count(*) AS n FROM notes').first['n'], 1);
+    });
+
+    test(
+      'a move that fails after the connection closed says nothing',
+      () async {
+        final Database db = await connect(journal: 'wal');
+        await closeDuringMove(db);
+        final Future<void>? move = BackgroundCheckpoint.running(
+          '${documents.path}/probe.db',
+        );
+        for (final FileSystemEntity file in documents.listSync()) {
+          file.deleteSync();
+        }
+
+        // No log service is bound here, so a warning would throw.
+        await expectLater(move, completes);
+      },
+    );
 
     test('does nothing without a write-ahead log', () async {
       final Database db = await connect(journal: 'delete');

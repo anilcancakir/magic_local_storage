@@ -22,6 +22,9 @@ class BackgroundCheckpoint {
   /// isolate a second and not one each.
   static const Duration delay = Duration(seconds: 1);
 
+  /// The moves under way, by the path of their database.
+  static final Map<String, Future<void>> _moves = <String, Future<void>>{};
+
   final String _path;
 
   Timer? _timer;
@@ -43,6 +46,13 @@ class BackgroundCheckpoint {
     );
   }
 
+  /// The move of the log of the database at [path] that is under way, or null.
+  /// It can outlive the connection it was started for, and never fails.
+  ///
+  /// As the last connection it locks the file while it cleans up, so another
+  /// one that sets `journal_mode` meanwhile gets `database is locked`.
+  static Future<void>? running(String path) => _moves[path];
+
   void _onCommit() {
     if (_isRunning) {
       _isWaiting = true;
@@ -50,24 +60,33 @@ class BackgroundCheckpoint {
       return;
     }
 
-    _timer ??= Timer(delay, _run);
+    _timer ??= Timer(delay, () => _moves[_path] = _move());
   }
 
-  Future<void> _run() async {
+  Future<void> _move() async {
     _timer = null;
     _isRunning = true;
     try {
       await _checkpoint(_path);
     } on Exception catch (error) {
-      // The log keeps every row, and the next commit tries again.
-      Log.warning('The write-ahead log was not moved: $error');
-    } finally {
-      _isRunning = false;
+      _warn(error);
+    } on RemoteError catch (error) {
+      // The isolate ended before it answered.
+      _warn(error);
     }
+    _isRunning = false;
+    unawaited(_moves.remove(_path));
 
     if (!_isWaiting || _isClosed) return;
     _isWaiting = false;
     _onCommit();
+  }
+
+  /// The log keeps every row, and the next commit tries again. After a close
+  /// the files may be gone, which is no news.
+  void _warn(Object error) {
+    if (_isClosed) return;
+    Log.warning('The write-ahead log was not moved: $error');
   }
 
   void _onClosed() {

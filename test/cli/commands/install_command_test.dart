@@ -159,7 +159,7 @@ void main() async {
       expect(
         InstallCommand.sqliteWasmUrl.toString(),
         'https://github.com/simolus3/sqlite3.dart/releases/download/'
-        'sqlite3-3.9.1/sqlite3.wasm',
+        'sqlite3-3.9.2/sqlite3.wasm',
       );
     });
 

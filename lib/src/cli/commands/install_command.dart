@@ -28,11 +28,11 @@ class InstallCommand extends DowelInstallCommand {
   /// The sqlite3.dart release downloaded when the project's resolved `sqlite3`
   /// version cannot be read, see [resolveSqliteRelease].
   ///
-  /// Tracks the lower bound of this package's `sqlite3: ^3.9.1` constraint in
+  /// Tracks the lower bound of this package's `sqlite3: ^3.9.2` constraint in
   /// `pubspec.yaml`; bump the two together. The sqlite3 package needs the
   /// specially compiled `sqlite3.wasm` from its own GitHub releases, so the
   /// download comes from the release of the version the project runs.
-  static const String sqliteWasmRelease = '3.9.1';
+  static const String sqliteWasmRelease = '3.9.2';
 
   /// Where [sqliteWasmRelease]'s wasm is published.
   static final Uri sqliteWasmUrl = sqliteWasmUrlFor(sqliteWasmRelease);
@@ -43,7 +43,7 @@ class InstallCommand extends DowelInstallCommand {
     'sqlite3-$release/sqlite3.wasm',
   );
 
-  /// Matches a hosted package directory such as `sqlite3-3.9.1`.
+  /// Matches a hosted package directory such as `sqlite3-3.9.2`.
   static final RegExp _hostedSqliteDirectory = RegExp(
     r'^sqlite3-(\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?)$',
   );

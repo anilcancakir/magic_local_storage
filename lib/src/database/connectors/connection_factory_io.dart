@@ -36,6 +36,10 @@ class ConnectionFactory implements ConnectionFactoryContract {
     // Resolve the full database path
     final String dbPath = p.join(appDir.path, dbName);
 
+    // The last connection's log may still be on its way into the file, and a
+    // connection opened meanwhile can find the database locked.
+    await BackgroundCheckpoint.running(dbPath);
+
     // Open the database. A double-quoted name must stay an identifier, so a
     // mistyped quoted column fails with "no such column" instead of being
     // compared as a string literal.

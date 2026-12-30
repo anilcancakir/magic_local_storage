@@ -23,7 +23,7 @@ dependencies:
   dowel: ^1.0.0
   faker: ^2.2.0
   path: ^1.9.1
-  sqlite3: ^3.9.1
+  sqlite3: ^3.9.2
 
 dev_dependencies:
   flutter_test:
