@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-30
+
 ### Changed
 
 - **magic 2 is allowed: the range is `>=1.3.0 <3.0.0`.** Nothing changes for an app that stays on magic 1. An app that moves to magic 2 repairs its local rows before the first save, as [Rows Already Stored](https://anilcancakir.com/magic/docs/getting-started/upgrade#stored-rows) says, and compares a model's date column with UTC text. (`pubspec.yaml`, `doc/basics/queries.md`)
