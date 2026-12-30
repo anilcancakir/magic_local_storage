@@ -55,6 +55,7 @@ Future<void> main() async {
 ## Rules for agents
 
 - Import only `package:magic_local_storage/magic_local_storage.dart`.
+- A native connection runs `busy_timeout`, `journal_mode`, `synchronous` and `cache_size` from its config as pragmas; none is set by default.
 - Register `DatabaseServiceProvider` in `providers` and `() => databaseConfig` in `configFactories`. Neither is automatic.
 - Add the package before setting `useLocal => true`; otherwise every persistence leg throws a `StateError`.
 - Keep `up()` and `down()` synchronous (`void`, never `async`), and never call `DB.commit()` or `DB.rollback()` inside a migration or `DB.transaction`.

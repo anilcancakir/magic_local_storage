@@ -4,6 +4,7 @@ Choose the database file with the `database` config, and learn how `DatabaseMana
 
 - [Basic Usage](#basic-usage)
 - [Quick Reference](#quick-reference)
+- [Tuning SQLite](#tuning-sqlite)
 - [Platforms](#platforms)
 - [DatabaseManager](#databasemanager)
 - [The Provider](#the-provider)
@@ -50,7 +51,37 @@ Future<void> main() async {
 | `database.connections.<name>.driver` | `String` | `sqlite` | Carried for Laravel's shape; the manager always opens SQLite. |
 | `database.connections.<name>.prefix` | `String` | empty | Carried for Laravel's shape; table names are not prefixed. |
 
+| `database.connections.<name>.busy_timeout` | `int` | SQLite's | Milliseconds a statement waits for another connection's lock. Native only, as are the next three. |
+| `database.connections.<name>.journal_mode` | `String` | SQLite's (`delete`) | `wal` lets a read go on while another connection writes, and a commit writes less. |
+| `database.connections.<name>.synchronous` | `String` | SQLite's (`full`) | `normal` syncs less often; with `wal` a power cut can lose the last commits and never damages the file. |
+| `database.connections.<name>.cache_size` | `int` | SQLite's (`-2000`) | The page cache: a negative number is KiB, a positive one pages. |
+
 Without any `database` config the manager still opens `magic_app.db` on the `sqlite` connection, so `databaseConfig` is a convenience rather than a requirement.
+
+<a name="tuning-sqlite"></a>
+## Tuning SQLite
+
+SQLite's own settings suit a small database. An app that reads thousands of rows while a page builds gains from three keys:
+
+```dart
+Map<String, dynamic> get databaseConfig => {
+  'database': {
+    'default': 'sqlite',
+    'connections': {
+      'sqlite': {
+        'driver': 'sqlite',
+        'database': 'notes.db',
+        'prefix': '',
+        'journal_mode': 'wal',
+        'synchronous': 'normal',
+        'cache_size': -16000,
+      },
+    },
+  },
+};
+```
+
+With `wal` the database is up to three files: a `-wal` and a `-shm` file stand beside it while it is open. Copy, move or delete the three together, and only while the connection is closed. The mode is stored in the file, so taking the key out does not go back; set `'journal_mode': 'delete'` for that. The keys do nothing on the web.
 
 <a name="platforms"></a>
 ## Platforms
