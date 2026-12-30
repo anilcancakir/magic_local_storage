@@ -38,6 +38,17 @@ void main() {
       DatabaseManager().dispose();
     });
 
+    test('DB.select keeps the last value of a name selected twice', () {
+      final rows = DB.select(
+        'SELECT a.id, b.id, a.name FROM users a '
+        'JOIN users b ON b.id = a.id + 1 ORDER BY a.id LIMIT 1',
+      );
+
+      expect(rows, [
+        {'id': 2, 'name': 'Alice'},
+      ]);
+    });
+
     test('selects all rows', () async {
       final users = await DB.table('users').get();
       expect(users.length, 3);

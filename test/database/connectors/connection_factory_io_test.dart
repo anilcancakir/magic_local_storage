@@ -80,6 +80,22 @@ void main() {
   Object? pragma(Database db, String name) =>
       db.select('PRAGMA $name').single.values.single;
 
+  test('a refused key closes the file and says why', () async {
+    await expectLater(
+      ConnectionFactory().connect({
+        'database': 'probe.db',
+        'journal_mode': 'wal; CREATE TABLE extra (a INTEGER)',
+      }),
+      throwsArgumentError,
+    );
+
+    final Database db = await ConnectionFactory().connect({
+      'database': 'probe.db',
+    });
+    addTearDown(db.close);
+    expect(db.select('SELECT name FROM sqlite_master'), isEmpty);
+  });
+
   test('the sqlite keys of the config reach the connection', () async {
     final Database db = await ConnectionFactory().connect({
       'database': 'probe.db',

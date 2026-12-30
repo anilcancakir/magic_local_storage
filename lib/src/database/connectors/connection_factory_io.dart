@@ -41,15 +41,20 @@ class ConnectionFactory implements ConnectionFactoryContract {
     final Database db = sqlite3.open(dbPath);
     db.config.doubleQuotedStringLiterals = false;
 
-    _configure(db, config);
+    try {
+      _configure(db, config);
+    } catch (_) {
+      db.close();
+      rethrow;
+    }
 
     return db;
   }
 
-  /// Applies the pragmas [config] names, under the keys Laravel's `sqlite`
-  /// connection uses; a key left out or null keeps SQLite's own setting.
+  /// Applies the pragmas [config] names; a key left out or null keeps SQLite's
+  /// own setting.
   void _configure(Database db, Map<String, dynamic> config) {
-    // The wait comes first: changing the journal mode takes the write lock.
+    // The wait comes first, so the ones after it wait for a reader.
     const List<String> pragmas = <String>[
       'busy_timeout',
       'journal_mode',
@@ -60,7 +65,8 @@ class ConnectionFactory implements ConnectionFactoryContract {
     for (final String pragma in pragmas) {
       final Object? value = config[pragma];
 
-      if (value != null) db.execute('PRAGMA $pragma = $value');
+      // `select` takes one statement and refuses a second one in the value.
+      if (value != null) db.select('PRAGMA $pragma = $value');
     }
   }
 }
