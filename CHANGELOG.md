@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - **A native connection takes SQLite's tuning from its config.** `busy_timeout`, `journal_mode` and `synchronous`, named as on Laravel's `sqlite` connection, and `cache_size`, all under `database.connections.<name>`, run as pragmas when the database opens; a key left out keeps SQLite's own setting. With `'journal_mode': 'wal'`, `'synchronous': 'normal'` and `'cache_size': -16000` a screen that reads 20,000 rows on an iPhone 11 took 89 ms instead of 119 ms. See [Tuning SQLite](https://anilcancakir.com/magic/docs/local_storage/basics/configuration#tuning-sqlite).
+- **`'background_checkpoint': true` moves the write-ahead log into the database file from another isolate.** SQLite does that inside the commit that takes the log past 1,000 pages, so the UI isolate waited there for the disk. Over 40 commits of 500 rows on an iPhone 11 the slowest commit took 20 ms instead of 59 to 73 ms. Off by default, and it needs `'journal_mode': 'wal'`. (`lib/src/database/connectors/background_checkpoint.dart`)
 
 ### Changed
 

@@ -57,6 +57,53 @@ void main() {
     expect(File('${documents.path}/probe.db').existsSync(), isFalse);
   });
 
+  group('background_checkpoint', () {
+    Future<Database> connect({required String journal}) async {
+      final Database db = await ConnectionFactory().connect({
+        'database': 'probe.db',
+        'journal_mode': journal,
+        'background_checkpoint': true,
+      });
+      addTearDown(db.close);
+
+      return db;
+    }
+
+    int limitOf(Database db) =>
+        db.select('PRAGMA wal_autocheckpoint').first.values.first! as int;
+
+    test('moves the log into the file while the connection is open', () async {
+      final Database db = await connect(journal: 'wal');
+      final File file = File('${documents.path}/probe.db');
+      db.execute('CREATE TABLE notes (body TEXT)');
+      db.execute('INSERT INTO notes VALUES (?)', ['x' * 100000]);
+      expect(file.lengthSync(), lessThan(100000));
+
+      final Stopwatch waited = Stopwatch()..start();
+      while (file.lengthSync() < 100000 && waited.elapsed.inSeconds < 10) {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+
+      expect(file.lengthSync(), greaterThan(100000));
+      expect(
+        db.select('SELECT length(body) AS n FROM notes').first['n'],
+        100000,
+      );
+    });
+
+    test('leaves the connection a limit of its own', () async {
+      final Database db = await connect(journal: 'wal');
+
+      expect(limitOf(db), 10000);
+    });
+
+    test('does nothing without a write-ahead log', () async {
+      final Database db = await connect(journal: 'delete');
+
+      expect(limitOf(db), 1000);
+    });
+  });
+
   test('a mistyped quoted column raises no such column', () async {
     final Database db = await ConnectionFactory().connect({
       'database': 'probe.db',

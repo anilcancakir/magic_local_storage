@@ -27,7 +27,7 @@ Requires Dart >=3.13, Flutter >=3.47 and `magic` >=1.3.0 <3.0.0. The installer a
 3. Run the migration before the first save. A table that does not exist makes the store throw a `StateError` naming it, so `save()` answers `false` on a local-only model and `Factory.create()` throws.
 4. `model.query()` returns raw row maps. Booleans arrive as `0` and `1`; hydrate through the model to apply its casts.
 5. Another engine or a test double implements core's `LocalModelStore` and binds it at `local_model_store`.
-6. A native connection takes `busy_timeout`, `journal_mode`, `synchronous` and `cache_size` from its config map and runs them as pragmas when it opens. For a database of thousands of rows register your own `database` map with `wal`, `normal` and `-16000`; `wal` keeps a `-wal` and a `-shm` file beside the database, so copy or delete the three together.
+6. A native connection takes `busy_timeout`, `journal_mode`, `synchronous` and `cache_size` from its config map and runs them as pragmas when it opens. For a database of thousands of rows register your own `database` map with `wal`, `normal` and `-16000`; `wal` keeps a `-wal` and a `-shm` file beside the database, so copy or delete the three together. Add `'background_checkpoint': true` when it also writes thousands of rows: another isolate then moves the log into the file, where SQLite does it inside a commit. It does nothing without `wal`.
 
 ## Migration rules
 

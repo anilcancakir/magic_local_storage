@@ -4,6 +4,7 @@ import 'package:magic/magic.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
+import 'background_checkpoint.dart';
 import 'connection_factory_contract.dart';
 
 /// Native Connection Factory (IO).
@@ -43,6 +44,9 @@ class ConnectionFactory implements ConnectionFactoryContract {
 
     try {
       _configure(db, config);
+      if (config['background_checkpoint'] == true) {
+        BackgroundCheckpoint.follow(db, dbPath);
+      }
     } catch (_) {
       db.close();
       rethrow;
